@@ -14,16 +14,29 @@ export interface FirebaseConfig {
   measurementId?: string;
 }
 
-/** Built-in Team Elite Vuyyuru Firebase Spark (Free) live-sync config */
-export const DEFAULT_FIREBASE_CONFIG: FirebaseConfig = {
-  apiKey: 'AIzaSyDcXwcIBRWUms5ZDK5YRH3wJS-xJXbGaSs',
-  authDomain: 'team-elite-a8252.firebaseapp.com',
-  projectId: 'team-elite-a8252',
-  storageBucket: 'team-elite-a8252.firebasestorage.app',
-  messagingSenderId: '546704081224',
-  appId: '1:546704081224:web:4b3d4f738be5df7cde337d',
-  measurementId: 'G-TCH1LML9T0',
-};
+/** Built-in Firebase config loaded from Vite env vars (.env.local, gitignored) */
+export const DEFAULT_FIREBASE_CONFIG: FirebaseConfig | null =
+  import.meta.env.VITE_FIREBASE_API_KEY &&
+  import.meta.env.VITE_FIREBASE_PROJECT_ID &&
+  import.meta.env.VITE_FIREBASE_APP_ID
+    ? {
+        apiKey: String(import.meta.env.VITE_FIREBASE_API_KEY),
+        authDomain:
+          String(import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '') ||
+          `${import.meta.env.VITE_FIREBASE_PROJECT_ID}.firebaseapp.com`,
+        projectId: String(import.meta.env.VITE_FIREBASE_PROJECT_ID),
+        storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET
+          ? String(import.meta.env.VITE_FIREBASE_STORAGE_BUCKET)
+          : undefined,
+        messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID
+          ? String(import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID)
+          : undefined,
+        appId: String(import.meta.env.VITE_FIREBASE_APP_ID),
+        measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID
+          ? String(import.meta.env.VITE_FIREBASE_MEASUREMENT_ID)
+          : undefined,
+      }
+    : null;
 
 export function loadDatabase(): AppDatabase {
   try {
