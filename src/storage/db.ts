@@ -75,6 +75,14 @@ export function loadDatabase(): AppDatabase {
       activeMatchId: typeof parsed.activeMatchId === 'string' ? parsed.activeMatchId : null,
       clubName: parsed.clubName || 'Team Elite',
       clubCity: parsed.clubCity || 'Vuyyuru',
+      scorerPin: parsed.scorerPin,
+      deletedPlayerIds: Array.isArray(parsed.deletedPlayerIds) ? parsed.deletedPlayerIds : [],
+      deletedMatchIds: Array.isArray(parsed.deletedMatchIds) ? parsed.deletedMatchIds : [],
+      deletedGroundIds: Array.isArray(parsed.deletedGroundIds) ? parsed.deletedGroundIds : [],
+      deletedAnnouncementIds: Array.isArray(parsed.deletedAnnouncementIds)
+        ? parsed.deletedAnnouncementIds
+        : [],
+      deletedRuleIds: Array.isArray(parsed.deletedRuleIds) ? parsed.deletedRuleIds : [],
       updatedAt: parsed.updatedAt || new Date().toISOString(),
     };
   } catch {

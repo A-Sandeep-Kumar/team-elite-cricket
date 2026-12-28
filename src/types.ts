@@ -214,6 +214,12 @@ export interface AppDatabase {
   clubName: string;
   clubCity: string;
   scorerPin?: string; // Optional 4-digit PIN to guard live scoring
+  /** Tombstone IDs so deleted players/matches/grounds/notices stay deleted across all phones */
+  deletedPlayerIds?: string[];
+  deletedMatchIds?: string[];
+  deletedGroundIds?: string[];
+  deletedAnnouncementIds?: string[];
+  deletedRuleIds?: string[];
   updatedAt: string;
 }
 

@@ -23,7 +23,8 @@ import {
   subscribeAuthUser,
   type AuthProfile,
 } from './storage/firebaseAuth';
-import { BUILT_IN_RULES, generateId } from './engine/defaults';
+import { generateId } from './engine/defaults';
+import { mergeDatabasesById } from './engine/syncMerge';
 import { sendLocalNotification } from './utils/notifications';
 import { BottomNav, type AppTab } from './components/BottomNav';
 import { HomeView } from './components/HomeView';
@@ -43,6 +44,7 @@ export function App() {
   const [liveMode, setLiveMode] = useState<'score' | 'spectate'>('score');
   const [viewingMatchId, setViewingMatchId] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [statsInitialTab, setStatsInitialTab] = useState<'leaders' | 'matches' | 'rivalries' | 'grounds'>('leaders');
   const [scorerUnlocked, setScorerUnlocked] = useState(false);
   const [showPinModal, setShowPinModal] = useState(false);
   const [pendingPinAction, setPendingPinAction] = useState<(() => void) | null>(null);
@@ -153,9 +155,16 @@ export function App() {
     if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     pushTimerRef.current = window.setTimeout(() => {
       void pushClubDatabase(db, clientIdRef.current).then((res) => {
-        setSyncState(res.synced ? 'synced' : 'offline');
+        if (res.synced && res.merged) {
+          isApplyingRemoteRef.current = true;
+          lastLocalEditRef.current = res.merged.updatedAt;
+          setDb(res.merged);
+          setSyncState('synced');
+        } else {
+          setSyncState(res.synced ? 'synced' : 'offline');
+        }
       });
-    }, 450);
+    }, 350);
 
     return () => {
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
@@ -184,29 +193,25 @@ export function App() {
           setSyncState('synced');
           return;
         }
-        // Only apply remote snapshot if it is newer (or our local DB is fresh/empty)
-        const ruleIds = new Set(remoteDb.rules.map((r) => r.id));
-        const mergedRules = [
-          ...remoteDb.rules,
-          ...BUILT_IN_RULES.filter((r) => !ruleIds.has(r.id)),
-        ];
         setDb((local) => {
           const localEmpty =
             local.players.length === 0 &&
             local.matches.length === 0 &&
             local.announcements.length === 0;
-          const remoteIsNewer = remoteDb.updatedAt > lastLocalEditRef.current;
-          if (!localEmpty && !remoteIsNewer) {
-            return local;
-          }
+          const merged = mergeDatabasesById(local, remoteDb);
+
           // Fire real-time notifications when another phone posts a notice or starts/ends a match
           if (!localEmpty) {
             if (remoteDb.announcements.length > local.announcements.length) {
               const latest = remoteDb.announcements[0];
-              if (latest) notifyEvent(`📢 ${latest.title}`, latest.body.slice(0, 80));
+              if (latest && !local.announcements.some((a) => a.id === latest.id)) {
+                notifyEvent(`📢 ${latest.title}`, latest.body.slice(0, 80));
+              }
             } else if (remoteDb.matches.length > local.matches.length) {
               const m = remoteDb.matches[0];
-              if (m) notifyEvent('🏏 Match Started!', `${m.teamA.name} vs ${m.teamB.name} @ ${m.groundNameSnapshot}`);
+              if (m && !local.matches.some((lm) => lm.id === m.id)) {
+                notifyEvent('🏏 Match Started!', `${m.teamA.name} vs ${m.teamB.name} @ ${m.groundNameSnapshot}`);
+              }
             } else {
               const finished = remoteDb.matches.find(
                 (rm) =>
@@ -218,12 +223,10 @@ export function App() {
               }
             }
           }
+
           isApplyingRemoteRef.current = true;
-          lastLocalEditRef.current = remoteDb.updatedAt;
-          return {
-            ...remoteDb,
-            rules: mergedRules,
-          };
+          lastLocalEditRef.current = merged.updatedAt;
+          return merged;
         });
         setSyncState('synced');
       },
@@ -312,7 +315,22 @@ export function App() {
     mutateDb((prev) => ({
       ...prev,
       players: prev.players.filter((p) => p.id !== id),
+      deletedPlayerIds: Array.from(new Set([...(prev.deletedPlayerIds || []), id])),
     }));
+  };
+
+  const handleDeleteMatch = (matchId: string) => {
+    const match = db.matches.find((m) => m.id === matchId);
+    const label = match ? `${match.teamA.name} vs ${match.teamB.name}` : 'this match';
+    if (!window.confirm(`Delete "${label}" permanently? This cannot be undone.`)) return;
+    mutateDb((prev) => ({
+      ...prev,
+      matches: prev.matches.filter((m) => m.id !== matchId),
+      activeMatchId: prev.activeMatchId === matchId ? null : prev.activeMatchId,
+      deletedMatchIds: Array.from(new Set([...(prev.deletedMatchIds || []), matchId])),
+    }));
+    if (viewingMatchId === matchId) setViewingMatchId(null);
+    notifyEvent('Match Deleted', `Removed ${label}.`);
   };
 
   const handleAddGround = (ground: Ground) => {
@@ -338,6 +356,7 @@ export function App() {
     mutateDb((prev) => ({
       ...prev,
       grounds: prev.grounds.filter((g) => g.id !== id),
+      deletedGroundIds: Array.from(new Set([...(prev.deletedGroundIds || []), id])),
     }));
   };
 
@@ -361,6 +380,7 @@ export function App() {
     mutateDb((prev) => ({
       ...prev,
       rules: prev.rules.filter((r) => r.id !== ruleId),
+      deletedRuleIds: Array.from(new Set([...(prev.deletedRuleIds || []), ruleId])),
     }));
   };
 
@@ -448,6 +468,9 @@ export function App() {
     mutateDb((prev) => ({
       ...prev,
       announcements: prev.announcements.filter((a) => a.id !== id),
+      deletedAnnouncementIds: Array.from(
+        new Set([...(prev.deletedAnnouncementIds || []), id])
+      ),
     }));
   };
 
@@ -501,8 +524,16 @@ export function App() {
               if (tab === 'live') {
                 setLiveMode('score');
               }
+              if (tab === 'stats') {
+                setStatsInitialTab('leaders');
+              }
               setActiveTab(tab);
             }}
+            onOpenPastMatches={() => {
+              setStatsInitialTab('matches');
+              setActiveTab('stats');
+            }}
+            onDeleteMatch={handleDeleteMatch}
             onOpenMatch={handleOpenMatch}
             onOpenSettings={() => setShowSettings(true)}
           />
@@ -565,7 +596,9 @@ export function App() {
           <StatsView
             db={db}
             playerName={playerName}
+            initialSubTab={statsInitialTab}
             onOpenMatch={handleOpenMatch}
+            onDeleteMatch={handleDeleteMatch}
             onUpdatePlayer={handleUpdatePlayer}
           />
         )}

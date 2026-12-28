@@ -11,6 +11,7 @@ import {
   Scale,
   Settings,
   Sun,
+  Trash2,
   Trophy,
   UserCheck,
   Users,
@@ -36,6 +37,8 @@ interface HomeViewProps {
   onUpdatePlayer: (player: Player) => void;
   onToggleTheme: () => void;
   onNavigate: (tab: AppTab) => void;
+  onOpenPastMatches?: () => void;
+  onDeleteMatch?: (matchId: string) => void;
   onOpenMatch: (matchId: string, mode: 'score' | 'spectate') => void;
   onOpenSettings: () => void;
 }
@@ -53,6 +56,8 @@ export function HomeView({
   onUpdatePlayer,
   onToggleTheme,
   onNavigate,
+  onOpenPastMatches,
+  onDeleteMatch,
   onOpenMatch,
   onOpenSettings,
 }: HomeViewProps) {
@@ -185,13 +190,25 @@ export function HomeView({
               >
                 Resume Scoring
               </button>
-              <button
-                type="button"
-                onClick={() => onOpenMatch(liveMatch.id, 'spectate')}
-                className="px-4 py-1.5 rounded-xl bg-zinc-800 text-zinc-200 font-semibold text-xs border border-zinc-700 hover:bg-zinc-700 transition"
-              >
-                Live View
-              </button>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenMatch(liveMatch.id, 'spectate')}
+                  className="flex-1 px-3 py-1.5 rounded-xl bg-zinc-800 text-zinc-200 font-semibold text-xs border border-zinc-700 hover:bg-zinc-700 transition"
+                >
+                  Live View
+                </button>
+                {onDeleteMatch && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteMatch(liveMatch.id)}
+                    title="Delete accidental match"
+                    className="p-1.5 rounded-xl bg-zinc-950/80 border border-red-500/30 text-red-400 hover:bg-red-500/15"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -290,15 +307,15 @@ export function HomeView({
         </button>
         <button
           type="button"
-          onClick={() => onNavigate('stats')}
+          onClick={() => (onOpenPastMatches ? onOpenPastMatches() : onNavigate('stats'))}
           className="rounded-xl bg-zinc-900 border border-zinc-800 p-3 text-left hover:border-amber-400/40 transition"
         >
           <Trophy className="w-4 h-4 text-amber-400 mb-1.5" />
           <div className="text-xl font-black text-white tabular-nums">
-            {db.matches.filter((m) => m.status === 'completed').length}
+            {db.matches.length}
           </div>
           <div className="text-[11px] text-zinc-400 font-medium">
-            {db.matches.filter((m) => m.status === 'completed').length === 1 ? 'Match' : 'Matches'}
+            {db.matches.length === 1 ? 'Match Log' : 'Past Matches'}
           </div>
         </button>
         <button
@@ -433,13 +450,13 @@ export function HomeView({
             <Radio className="w-3.5 h-3.5 text-amber-400" />
             Recent Results
           </h3>
-          {recentMatches.length > 0 && (
+          {db.matches.length > 0 && (
             <button
               type="button"
-              onClick={() => onNavigate('stats')}
+              onClick={() => (onOpenPastMatches ? onOpenPastMatches() : onNavigate('stats'))}
               className="text-xs font-semibold text-amber-400 hover:underline"
             >
-              Leaderboards
+              All Matches ({db.matches.length})
             </button>
           )}
         </div>
@@ -450,36 +467,52 @@ export function HomeView({
               const inn1 = computeInningsState(m, 1, playerName);
               const inn2 = m.innings[1] ? computeInningsState(m, 2, playerName) : null;
               return (
-                <button
+                <div
                   key={m.id}
-                  type="button"
-                  onClick={() => onOpenMatch(m.id, 'spectate')}
-                  className="w-full text-left rounded-xl bg-zinc-900 border border-zinc-800 p-3.5 hover:border-amber-400/30 transition"
+                  className="rounded-xl bg-zinc-900 border border-zinc-800 p-3.5 hover:border-amber-400/30 transition"
                 >
                   <div className="flex items-center justify-between text-[11px] text-zinc-400 mb-1.5">
                     <span>{m.groundNameSnapshot}</span>
-                    <span>{m.date}</span>
+                    <div className="flex items-center gap-2">
+                      <span>{m.date}</span>
+                      {onDeleteMatch && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteMatch(m.id)}
+                          title="Delete match"
+                          className="p-1 rounded text-zinc-500 hover:text-red-400"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between text-sm font-bold text-white">
-                    <span>{inn1.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
-                    <span className="tabular-nums text-amber-400">
-                      {inn1.runs}/{inn1.wickets} ({inn1.oversText})
-                    </span>
-                  </div>
-                  {inn2 && (
-                    <div className="flex items-center justify-between text-sm font-bold text-zinc-200 mt-0.5">
-                      <span>{inn2.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
-                      <span className="tabular-nums">
-                        {inn2.runs}/{inn2.wickets} ({inn2.oversText})
+                  <button
+                    type="button"
+                    onClick={() => onOpenMatch(m.id, 'spectate')}
+                    className="w-full text-left"
+                  >
+                    <div className="flex items-center justify-between text-sm font-bold text-white">
+                      <span>{inn1.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
+                      <span className="tabular-nums text-amber-400">
+                        {inn1.runs}/{inn1.wickets} ({inn1.oversText})
                       </span>
                     </div>
-                  )}
-                  {m.result && (
-                    <p className="text-xs font-semibold text-emerald-400 mt-1.5">
-                      {m.result.summary}
-                    </p>
-                  )}
-                </button>
+                    {inn2 && (
+                      <div className="flex items-center justify-between text-sm font-bold text-zinc-200 mt-0.5">
+                        <span>{inn2.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
+                        <span className="tabular-nums">
+                          {inn2.runs}/{inn2.wickets} ({inn2.oversText})
+                        </span>
+                      </div>
+                    )}
+                    {m.result && (
+                      <p className="text-xs font-semibold text-emerald-400 mt-1.5">
+                        {m.result.summary}
+                      </p>
+                    )}
+                  </button>
+                </div>
               );
             })}
           </div>

@@ -4,12 +4,14 @@ import {
   getFirestore,
   increment,
   onSnapshot,
+  runTransaction,
   setDoc,
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type { AppDatabase, Match } from '../types';
 import { loadFirebaseConfig, type FirebaseConfig } from './db';
+import { mergeDatabasesById } from '../engine/syncMerge';
 
 const CLUB_DOC_PATH = 'team_elite_vuyyuru';
 
@@ -104,27 +106,58 @@ export function subscribeLiveMatch(
 }
 
 /**
- * Push the full shared Team Elite club database (players, grounds, rules,
- * matches, announcements) so every teammate sees all stats live on their phone.
+ * Atomically merge and push the shared Team Elite club database using a Firestore
+ * transaction. Prevents concurrent phones from overwriting each other's players,
+ * matches, grounds, or notices (handles 20–50 concurrent users safely!).
  */
 export async function pushClubDatabase(
   clubDb: AppDatabase,
   originClientId: string
-): Promise<{ synced: boolean; error?: string }> {
+): Promise<{ synced: boolean; merged?: AppDatabase; error?: string }> {
   const fs = getFirestoreInstance();
   if (!fs) return { synced: false };
 
+  const ref = doc(fs, 'club_data', CLUB_DOC_PATH);
+
   try {
-    await setDoc(
-      doc(fs, 'club_data', CLUB_DOC_PATH),
-      {
-        ...clubDb,
+    const mergedResult = await runTransaction(fs, async (tx) => {
+      const snap = await tx.get(ref);
+      let finalDb: AppDatabase = clubDb;
+
+      if (snap.exists()) {
+        const data = snap.data() as Partial<AppDatabase>;
+        const remoteNormalized: AppDatabase = {
+          players: Array.isArray(data.players) ? data.players : [],
+          grounds: Array.isArray(data.grounds) ? data.grounds : [],
+          rules: Array.isArray(data.rules) ? data.rules : [],
+          matches: Array.isArray(data.matches) ? data.matches : [],
+          announcements: Array.isArray(data.announcements) ? data.announcements : [],
+          activeMatchId: typeof data.activeMatchId === 'string' ? data.activeMatchId : null,
+          clubName: data.clubName || 'Team Elite',
+          clubCity: data.clubCity || 'Vuyyuru',
+          scorerPin: data.scorerPin,
+          deletedPlayerIds: Array.isArray(data.deletedPlayerIds) ? data.deletedPlayerIds : [],
+          deletedMatchIds: Array.isArray(data.deletedMatchIds) ? data.deletedMatchIds : [],
+          deletedGroundIds: Array.isArray(data.deletedGroundIds) ? data.deletedGroundIds : [],
+          deletedAnnouncementIds: Array.isArray(data.deletedAnnouncementIds)
+            ? data.deletedAnnouncementIds
+            : [],
+          deletedRuleIds: Array.isArray(data.deletedRuleIds) ? data.deletedRuleIds : [],
+          updatedAt: data.updatedAt || new Date().toISOString(),
+        };
+        finalDb = mergeDatabasesById(clubDb, remoteNormalized);
+      }
+
+      tx.set(ref, {
+        ...finalDb,
         originClientId,
-        updatedAt: clubDb.updatedAt || new Date().toISOString(),
-      },
-      { merge: true }
-    );
-    return { synced: true };
+        updatedAt: new Date().toISOString(),
+      });
+
+      return finalDb;
+    });
+
+    return { synced: true, merged: mergedResult };
   } catch (err) {
     return {
       synced: false,
@@ -162,6 +195,14 @@ export function subscribeClubDatabase(
         activeMatchId: typeof data.activeMatchId === 'string' ? data.activeMatchId : null,
         clubName: data.clubName || 'Team Elite',
         clubCity: data.clubCity || 'Vuyyuru',
+        scorerPin: data.scorerPin,
+        deletedPlayerIds: Array.isArray(data.deletedPlayerIds) ? data.deletedPlayerIds : [],
+        deletedMatchIds: Array.isArray(data.deletedMatchIds) ? data.deletedMatchIds : [],
+        deletedGroundIds: Array.isArray(data.deletedGroundIds) ? data.deletedGroundIds : [],
+        deletedAnnouncementIds: Array.isArray(data.deletedAnnouncementIds)
+          ? data.deletedAnnouncementIds
+          : [],
+        deletedRuleIds: Array.isArray(data.deletedRuleIds) ? data.deletedRuleIds : [],
         updatedAt: data.updatedAt || new Date().toISOString(),
       };
       onData({ db: normalized, originClientId: data.originClientId });

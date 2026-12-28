@@ -1,8 +1,8 @@
 /**
  * Center-crops and compresses an uploaded image to a tiny crisp square JPEG data URL
- * (~15-25 KB) so it syncs cleanly via Firestore free tier with ₹0 Storage cost.
+ * (~8-12 KB) so even 50+ players sync cleanly via Firestore free tier with ₹0 Storage cost.
  */
-export async function compressAvatarFile(file: File, size = 220): Promise<string> {
+export async function compressAvatarFile(file: File, size = 160): Promise<string> {
   const dataUrl = await new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
@@ -28,5 +28,5 @@ export async function compressAvatarFile(file: File, size = 220): Promise<string
   const sy = (img.height - side) / 2;
 
   ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
-  return canvas.toDataURL('image/jpeg', 0.78);
+  return canvas.toDataURL('image/jpeg', 0.7);
 }

@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Award, Calendar, Flame, MapPin, Search, Swords, Trophy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Award, Calendar, Flame, MapPin, Search, Swords, Trash2, Trophy } from 'lucide-react';
 import type { AppDatabase, Player } from '../types';
 import {
   computeCareerStats,
@@ -18,14 +18,28 @@ import { PlayerCompareModal } from './PlayerCompareModal';
 interface StatsViewProps {
   db: AppDatabase;
   playerName: (id: string) => string;
+  initialSubTab?: 'leaders' | 'matches' | 'rivalries' | 'grounds';
   onOpenMatch: (matchId: string, mode: 'score' | 'spectate') => void;
+  onDeleteMatch?: (matchId: string) => void;
   onUpdatePlayer?: (player: Player) => void;
 }
 
 type LeaderboardMetric = 'mvpPoints' | 'runs' | 'wickets' | 'sixes' | 'strikeRate' | 'winPct';
 
-export function StatsView({ db, playerName, onOpenMatch, onUpdatePlayer }: StatsViewProps) {
-  const [subTab, setSubTab] = useState<'leaders' | 'matches' | 'rivalries' | 'grounds'>('leaders');
+export function StatsView({
+  db,
+  playerName,
+  initialSubTab = 'leaders',
+  onOpenMatch,
+  onDeleteMatch,
+  onUpdatePlayer,
+}: StatsViewProps) {
+  const [subTab, setSubTab] = useState<'leaders' | 'matches' | 'rivalries' | 'grounds'>(
+    initialSubTab
+  );
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
   const [metric, setMetric] = useState<LeaderboardMetric>('mvpPoints');
   const [groundFilter, setGroundFilter] = useState<string>('all');
   const [matchSearch, setMatchSearch] = useState('');
@@ -287,10 +301,8 @@ export function StatsView({ db, playerName, onOpenMatch, onUpdatePlayer }: Stats
                   const inn1 = computeInningsState(m, 1, playerName);
                   const inn2 = m.innings[1] ? computeInningsState(m, 2, playerName) : null;
                   return (
-                    <button
+                    <div
                       key={m.id}
-                      type="button"
-                      onClick={() => onOpenMatch(m.id, 'spectate')}
                       className="crystal-card w-full text-left rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-1.5 hover:border-amber-400/50 transition"
                     >
                       <div className="flex items-center justify-between text-[10px] font-bold uppercase text-zinc-400">
@@ -298,31 +310,49 @@ export function StatsView({ db, playerName, onOpenMatch, onUpdatePlayer }: Stats
                           <MapPin className="w-3 h-3 text-amber-400" />
                           {m.groundNameSnapshot}
                         </span>
-                        <span>{m.date}</span>
+                        <div className="flex items-center gap-2">
+                          <span>{m.date}</span>
+                          {onDeleteMatch && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteMatch(m.id)}
+                              title="Delete match"
+                              className="p-1 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-red-500/10"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between text-sm font-bold text-white">
-                        <span>{inn1.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
-                        <span className="tabular-nums text-amber-400">
-                          {inn1.runs}/{inn1.wickets} ({inn1.oversText})
-                        </span>
-                      </div>
-                      {inn2 && (
-                        <div className="flex items-center justify-between text-sm font-bold text-zinc-200">
-                          <span>{inn2.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
-                          <span className="tabular-nums">
-                            {inn2.runs}/{inn2.wickets} ({inn2.oversText})
+                      <button
+                        type="button"
+                        onClick={() => onOpenMatch(m.id, 'spectate')}
+                        className="w-full text-left space-y-1"
+                      >
+                        <div className="flex items-center justify-between text-sm font-bold text-white">
+                          <span>{inn1.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
+                          <span className="tabular-nums text-amber-400">
+                            {inn1.runs}/{inn1.wickets} ({inn1.oversText})
                           </span>
                         </div>
-                      )}
-                      <div className="flex items-center justify-between pt-1 border-t border-zinc-800/70">
-                        <span className="text-xs font-semibold text-emerald-400">
-                          {m.result?.summary || (m.status === 'live' ? 'Live Match' : 'Innings Break')}
-                        </span>
-                        <span className="text-[10px] font-bold uppercase text-amber-400">
-                          View Full Log →
-                        </span>
-                      </div>
-                    </button>
+                        {inn2 && (
+                          <div className="flex items-center justify-between text-sm font-bold text-zinc-200">
+                            <span>{inn2.battingSide === 'A' ? m.teamA.name : m.teamB.name}</span>
+                            <span className="tabular-nums">
+                              {inn2.runs}/{inn2.wickets} ({inn2.oversText})
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex items-center justify-between pt-1 border-t border-zinc-800/70">
+                          <span className="text-xs font-semibold text-emerald-400">
+                            {m.result?.summary || (m.status === 'live' ? 'Live Match' : 'Innings Break')}
+                          </span>
+                          <span className="text-[10px] font-bold uppercase text-amber-400">
+                            View Full Log →
+                          </span>
+                        </div>
+                      </button>
+                    </div>
                   );
                 })}
               </div>
