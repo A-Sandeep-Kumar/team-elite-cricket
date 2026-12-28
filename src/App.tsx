@@ -1,0 +1,609 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  Announcement,
+  AppDatabase,
+  CustomRule,
+  Ground,
+  Match,
+  Player,
+} from './types';
+import { loadDatabase, saveDatabase } from './storage/db';
+import {
+  isLiveSyncConfigured,
+  pushClubDatabase,
+  pushLiveMatchSnapshot,
+  subscribeClubDatabase,
+  subscribeLiveMatch,
+} from './storage/firebaseSync';
+import { BUILT_IN_RULES, generateId } from './engine/defaults';
+import { sendLocalNotification } from './utils/notifications';
+import { BottomNav, type AppTab } from './components/BottomNav';
+import { HomeView } from './components/HomeView';
+import { MatchSetupView } from './components/MatchSetupView';
+import { LiveScorerView } from './components/LiveScorerView';
+import { LiveSpectatorView } from './components/LiveSpectatorView';
+import { StatsView } from './components/StatsView';
+import { PlayersGroundsView } from './components/PlayersGroundsView';
+import { RulesView } from './components/RulesView';
+import { AnnouncementsView } from './components/AnnouncementsView';
+import { SettingsModal } from './components/SettingsModal';
+import { PinLockModal } from './components/PinLockModal';
+
+export function App() {
+  const [db, setDb] = useState<AppDatabase>(() => loadDatabase());
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [liveMode, setLiveMode] = useState<'score' | 'spectate'>('score');
+  const [viewingMatchId, setViewingMatchId] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
+  const [scorerUnlocked, setScorerUnlocked] = useState(false);
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pendingPinAction, setPendingPinAction] = useState<(() => void) | null>(null);
+  const [preselectedPlayerIds, setPreselectedPlayerIds] = useState<string[] | null>(null);
+  const [liveToast, setLiveToast] = useState<{ title: string; body: string } | null>(null);
+
+  const notifyEvent = (title: string, body: string) => {
+    setLiveToast({ title, body });
+    window.setTimeout(() => setLiveToast(null), 3500);
+    sendLocalNotification(title, body);
+  };
+  const [syncConfigured, setSyncConfigured] = useState(() => isLiveSyncConfigured());
+  const [syncState, setSyncState] = useState<'synced' | 'syncing' | 'offline'>(
+    () => (isLiveSyncConfigured() ? 'syncing' : 'offline')
+  );
+  const [myPlayerId, setMyPlayerId] = useState<string | null>(
+    () => localStorage.getItem('team_elite_me_id_v1') || null
+  );
+  const clientIdRef = useRef<string>(generateId('client'));
+  const isApplyingRemoteRef = useRef(false);
+  const pushTimerRef = useRef<number | null>(null);
+  const lastLocalEditRef = useRef<string>(db.updatedAt);
+  const [theme, setTheme] = useState<'dark' | 'light'>(() => {
+    const saved = localStorage.getItem('team_elite_theme_v1');
+    return saved === 'light' ? 'light' : 'dark';
+  });
+
+  const handleSelectMyPlayer = (id: string | null) => {
+    setMyPlayerId(id);
+    if (id) localStorage.setItem('team_elite_me_id_v1', id);
+    else localStorage.removeItem('team_elite_me_id_v1');
+  };
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (theme === 'light') {
+      root.classList.add('theme-light');
+    } else {
+      root.classList.remove('theme-light');
+    }
+    localStorage.setItem('team_elite_theme_v1', theme);
+  }, [theme]);
+
+  const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+
+  // Public spectator URL mode: ?live=<matchId>
+  const publicLiveMatchId = useMemo(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('live');
+  }, []);
+
+  const [publicSnapshot, setPublicSnapshot] = useState<{
+    match: Match;
+    playerNames: Record<string, string>;
+  } | null>(null);
+
+  // Persist every DB change locally immediately (offline-first safety)
+  // AND push debounced snapshot to Firestore club_data so every teammate's phone stays live!
+  useEffect(() => {
+    saveDatabase(db);
+
+    if (isApplyingRemoteRef.current) {
+      isApplyingRemoteRef.current = false;
+      return;
+    }
+
+    lastLocalEditRef.current = db.updatedAt;
+    if (!isLiveSyncConfigured()) {
+      setSyncState('offline');
+      return;
+    }
+
+    // Avoid overwriting populated cloud data with a brand-new empty local DB
+    const isCompletelyEmpty =
+      db.players.length === 0 &&
+      db.grounds.length === 0 &&
+      db.matches.length === 0 &&
+      db.announcements.length === 0 &&
+      db.rules.every((r) => r.isBuiltIn);
+    if (isCompletelyEmpty) return;
+
+    setSyncState('syncing');
+    if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    pushTimerRef.current = window.setTimeout(() => {
+      void pushClubDatabase(db, clientIdRef.current).then((res) => {
+        setSyncState(res.synced ? 'synced' : 'offline');
+      });
+    }, 450);
+
+    return () => {
+      if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
+    };
+  }, [db]);
+
+  // Subscribe to shared Team Elite club database for real-time cross-phone sync
+  useEffect(() => {
+    if (!syncConfigured) {
+      setSyncState('offline');
+      return;
+    }
+    const unsub = subscribeClubDatabase(
+      ({ db: remoteDb, originClientId }) => {
+        if (originClientId && originClientId === clientIdRef.current) {
+          setSyncState('synced');
+          return;
+        }
+        // Only apply remote snapshot if it is newer (or our local DB is fresh/empty)
+        const ruleIds = new Set(remoteDb.rules.map((r) => r.id));
+        const mergedRules = [
+          ...remoteDb.rules,
+          ...BUILT_IN_RULES.filter((r) => !ruleIds.has(r.id)),
+        ];
+        setDb((local) => {
+          const localEmpty =
+            local.players.length === 0 &&
+            local.matches.length === 0 &&
+            local.announcements.length === 0;
+          const remoteIsNewer = remoteDb.updatedAt > lastLocalEditRef.current;
+          if (!localEmpty && !remoteIsNewer) {
+            return local;
+          }
+          // Fire real-time notifications when another phone posts a notice or starts/ends a match
+          if (!localEmpty) {
+            if (remoteDb.announcements.length > local.announcements.length) {
+              const latest = remoteDb.announcements[0];
+              if (latest) notifyEvent(`📢 ${latest.title}`, latest.body.slice(0, 80));
+            } else if (remoteDb.matches.length > local.matches.length) {
+              const m = remoteDb.matches[0];
+              if (m) notifyEvent('🏏 Match Started!', `${m.teamA.name} vs ${m.teamB.name} @ ${m.groundNameSnapshot}`);
+            } else {
+              const finished = remoteDb.matches.find(
+                (rm) =>
+                  rm.status === 'completed' &&
+                  local.matches.some((lm) => lm.id === rm.id && lm.status !== 'completed')
+              );
+              if (finished?.result) {
+                notifyEvent('🏆 Match Finished!', finished.result.summary);
+              }
+            }
+          }
+          isApplyingRemoteRef.current = true;
+          lastLocalEditRef.current = remoteDb.updatedAt;
+          return {
+            ...remoteDb,
+            rules: mergedRules,
+          };
+        });
+        setSyncState('synced');
+      },
+      () => {
+        setSyncState('offline');
+      },
+      () => {
+        setSyncState('synced');
+      }
+    );
+    return () => {
+      unsub?.();
+    };
+  }, [syncConfigured]);
+
+  // Subscribe to public live match if opened via ?live=<matchId>
+  useEffect(() => {
+    if (!publicLiveMatchId) return;
+    const localMatch = db.matches.find((m) => m.id === publicLiveMatchId);
+    if (localMatch) {
+      const names: Record<string, string> = {};
+      for (const p of db.players) names[p.id] = p.name;
+      setPublicSnapshot({ match: localMatch, playerNames: names });
+    }
+    const unsub = subscribeLiveMatch(publicLiveMatchId, (data) => {
+      setPublicSnapshot({ match: data.match, playerNames: data.playerNames });
+    });
+    return () => {
+      unsub?.();
+    };
+  }, [publicLiveMatchId, db.matches, db.players]);
+
+  const playerName = (id: string) =>
+    db.players.find((p) => p.id === id)?.name || 'Player';
+
+  const liveMatch = useMemo(() => {
+    if (viewingMatchId) {
+      return db.matches.find((m) => m.id === viewingMatchId) || null;
+    }
+    if (db.activeMatchId) {
+      return db.matches.find((m) => m.id === db.activeMatchId) || null;
+    }
+    return (
+      db.matches.find((m) => m.status === 'live' || m.status === 'innings_break') ||
+      null
+    );
+  }, [db.matches, db.activeMatchId, viewingMatchId]);
+
+  const hasOngoingMatch = useMemo(
+    () =>
+      db.matches.some((m) => m.status === 'live' || m.status === 'innings_break'),
+    [db.matches]
+  );
+
+  // Push live match updates to Firebase Firestore if configured
+  const syncMatchIfNeeded = (match: Match, playersList: Player[]) => {
+    if (!isLiveSyncConfigured()) return;
+    const names: Record<string, string> = {};
+    for (const p of playersList) names[p.id] = p.name;
+    void pushLiveMatchSnapshot(match, names);
+  };
+
+  // Ensure every local mutation stamps updatedAt so cross-phone sync orders edits cleanly
+  const mutateDb = (updater: (prev: AppDatabase) => AppDatabase) => {
+    setDb((prev) => ({
+      ...updater(prev),
+      updatedAt: new Date().toISOString(),
+    }));
+  };
+
+  const handleAddPlayer = (player: Player) => {
+    mutateDb((prev) => ({
+      ...prev,
+      players: [...prev.players, player],
+    }));
+  };
+
+  const handleUpdatePlayer = (updated: Player) => {
+    mutateDb((prev) => ({
+      ...prev,
+      players: prev.players.map((p) => (p.id === updated.id ? updated : p)),
+    }));
+  };
+
+  const handleDeletePlayer = (id: string) => {
+    mutateDb((prev) => ({
+      ...prev,
+      players: prev.players.filter((p) => p.id !== id),
+    }));
+  };
+
+  const handleAddGround = (ground: Ground) => {
+    mutateDb((prev) => ({
+      ...prev,
+      grounds: [...prev.grounds, ground],
+    }));
+  };
+
+  const handleQuickAddGround = (name: string): string => {
+    const g: Ground = {
+      id: generateId('gr'),
+      name,
+      location: db.clubCity,
+      pitchType: 'mud',
+      createdAt: new Date().toISOString(),
+    };
+    handleAddGround(g);
+    return g.id;
+  };
+
+  const handleDeleteGround = (id: string) => {
+    mutateDb((prev) => ({
+      ...prev,
+      grounds: prev.grounds.filter((g) => g.id !== id),
+    }));
+  };
+
+  const handleAddRule = (rule: CustomRule) => {
+    mutateDb((prev) => ({
+      ...prev,
+      rules: [...prev.rules, rule],
+    }));
+  };
+
+  const handleToggleRuleDefault = (ruleId: string) => {
+    mutateDb((prev) => ({
+      ...prev,
+      rules: prev.rules.map((r) =>
+        r.id === ruleId ? { ...r, enabledByDefault: !r.enabledByDefault } : r
+      ),
+    }));
+  };
+
+  const handleDeleteRule = (ruleId: string) => {
+    mutateDb((prev) => ({
+      ...prev,
+      rules: prev.rules.filter((r) => r.id !== ruleId),
+    }));
+  };
+
+  const handleCreateMatch = (match: Match) => {
+    mutateDb((prev) => {
+      const next = {
+        ...prev,
+        matches: [match, ...prev.matches],
+        activeMatchId: match.id,
+      };
+      syncMatchIfNeeded(match, next.players);
+      return next;
+    });
+    setViewingMatchId(match.id);
+    setLiveMode('score');
+    setActiveTab('live');
+  };
+
+  const handleUpdateMatch = (updated: Match) => {
+    mutateDb((prev) => {
+      const next = {
+        ...prev,
+        matches: prev.matches.map((m) => (m.id === updated.id ? updated : m)),
+        activeMatchId:
+          updated.status === 'completed' && prev.activeMatchId === updated.id
+            ? null
+            : updated.id,
+      };
+      syncMatchIfNeeded(updated, next.players);
+      return next;
+    });
+  };
+
+  const requireScorerUnlock = (action: () => void) => {
+    if (!db.scorerPin || scorerUnlocked) {
+      action();
+      return;
+    }
+    setPendingPinAction(() => action);
+    setShowPinModal(true);
+  };
+
+  const handleOpenMatch = (matchId: string, mode: 'score' | 'spectate') => {
+    if (mode === 'score') {
+      requireScorerUnlock(() => {
+        setViewingMatchId(matchId);
+        setLiveMode('score');
+        setActiveTab('live');
+      });
+      return;
+    }
+    setViewingMatchId(matchId);
+    setLiveMode('spectate');
+    setActiveTab('live');
+  };
+
+  const handleReactMatch = (matchId: string, emoji: string) => {
+    mutateDb((prev) => {
+      const nextMatches = prev.matches.map((m) => {
+        if (m.id !== matchId) return m;
+        const reactions = { ...(m.reactions || {}), [emoji]: (m.reactions?.[emoji] || 0) + 1 };
+        const updated = { ...m, reactions, updatedAt: new Date().toISOString() };
+        syncMatchIfNeeded(updated, prev.players);
+        return updated;
+      });
+      return { ...prev, matches: nextMatches };
+    });
+  };
+
+  const handleAddAnnouncement = (ann: Announcement) => {
+    mutateDb((prev) => ({
+      ...prev,
+      announcements: [ann, ...prev.announcements],
+    }));
+  };
+
+  const handleUpdateAnnouncement = (ann: Announcement) => {
+    mutateDb((prev) => ({
+      ...prev,
+      announcements: prev.announcements.map((a) => (a.id === ann.id ? ann : a)),
+    }));
+  };
+
+  const handleDeleteAnnouncement = (id: string) => {
+    mutateDb((prev) => ({
+      ...prev,
+      announcements: prev.announcements.filter((a) => a.id !== id),
+    }));
+  };
+
+  // Dedicated Public Live Spectator Screen when opened via ?live=<matchId>
+  if (publicLiveMatchId) {
+    if (!publicSnapshot) {
+      return (
+        <div className="min-h-screen bg-zinc-950 text-white flex flex-col items-center justify-center p-6 text-center space-y-3">
+          <img src="/logo.jpeg" alt="Team Elite" className="w-16 h-16 rounded-full ring-2 ring-amber-400" />
+          <h1 className="text-lg font-black">TEAM <span className="text-amber-400">ELITE</span> LIVE</h1>
+          <p className="text-xs text-zinc-400 max-w-xs">
+            Waiting for live match feed... Make sure Firebase Live Sync is connected on the scorer's phone.
+          </p>
+        </div>
+      );
+    }
+    return (
+      <main className="min-h-screen bg-zinc-950 px-4 max-w-lg mx-auto safe-top">
+        <LiveSpectatorView
+          match={publicSnapshot.match}
+          playerName={(id) => publicSnapshot.playerNames[id] || playerName(id)}
+          isPublicMode
+        />
+      </main>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-zinc-950 text-zinc-50">
+      {liveToast && (
+        <div className="fixed top-3 inset-x-3 z-50 max-w-lg mx-auto rounded-2xl bg-zinc-900/95 backdrop-blur-md border border-amber-400/50 px-4 py-3 shadow-2xl">
+          <div className="text-xs font-black text-amber-400">{liveToast.title}</div>
+          <div className="text-[11px] text-zinc-200 mt-0.5 truncate">{liveToast.body}</div>
+        </div>
+      )}
+      <main className="max-w-lg mx-auto px-4 safe-top">
+        {activeTab === 'home' && (
+          <HomeView
+            db={db}
+            liveMatch={liveMatch && liveMatch.status !== 'completed' ? liveMatch : null}
+            playerName={playerName}
+            isCloudSyncReady={syncConfigured}
+            syncState={syncState}
+            theme={theme}
+            myPlayerId={myPlayerId}
+            onSelectMyPlayer={handleSelectMyPlayer}
+            onUpdatePlayer={handleUpdatePlayer}
+            onToggleTheme={toggleTheme}
+            onNavigate={(tab) => {
+              if (tab === 'live') {
+                setLiveMode('score');
+              }
+              setActiveTab(tab);
+            }}
+            onOpenMatch={handleOpenMatch}
+            onOpenSettings={() => setShowSettings(true)}
+          />
+        )}
+
+        {activeTab === 'new_match' && (
+          <MatchSetupView
+            db={db}
+            preselectedPlayerIds={preselectedPlayerIds}
+            onAddPlayer={handleAddPlayer}
+            onAddGround={handleQuickAddGround}
+            onCreateMatch={(m) => {
+              setPreselectedPlayerIds(null);
+              handleCreateMatch(m);
+            }}
+            onCancel={() => {
+              setPreselectedPlayerIds(null);
+              setActiveTab('home');
+            }}
+          />
+        )}
+
+        {activeTab === 'live' && liveMatch && (
+          liveMode === 'score' ? (
+            <LiveScorerView
+              match={liveMatch}
+              allPlayers={db.players}
+              onUpdateMatch={handleUpdateMatch}
+              onAddNewPlayer={handleAddPlayer}
+              onBack={() => setActiveTab('home')}
+              onViewSpectator={() => setLiveMode('spectate')}
+            />
+          ) : (
+            <LiveSpectatorView
+              match={liveMatch}
+              playerName={playerName}
+              onBack={() => setActiveTab('home')}
+              onSwitchToScore={() => requireScorerUnlock(() => setLiveMode('score'))}
+              onReact={(emoji) => handleReactMatch(liveMatch.id, emoji)}
+            />
+          )
+        )}
+
+        {activeTab === 'live' && !liveMatch && (
+          <div className="pt-16 text-center space-y-4">
+            <img src="/logo.jpeg" alt="Team Elite" className="w-16 h-16 rounded-full mx-auto ring-2 ring-amber-400" />
+            <h2 className="text-lg font-black text-white">No Live Match</h2>
+            <p className="text-xs text-zinc-400">Start a new match to begin live scoring!</p>
+            <button
+              type="button"
+              onClick={() => setActiveTab('new_match')}
+              className="px-6 py-3 rounded-2xl bg-amber-400 text-zinc-950 font-black text-sm"
+            >
+              Start New Match
+            </button>
+          </div>
+        )}
+
+        {activeTab === 'stats' && (
+          <StatsView
+            db={db}
+            playerName={playerName}
+            onOpenMatch={handleOpenMatch}
+            onUpdatePlayer={handleUpdatePlayer}
+          />
+        )}
+
+        {activeTab === 'players' && (
+          <PlayersGroundsView
+            db={db}
+            onAddPlayer={handleAddPlayer}
+            onUpdatePlayer={handleUpdatePlayer}
+            onDeletePlayer={handleDeletePlayer}
+            onAddGround={handleAddGround}
+            onDeleteGround={handleDeleteGround}
+            onOpenRules={() => setActiveTab('rules')}
+          />
+        )}
+
+        {activeTab === 'rules' && (
+          <RulesView
+            rules={db.rules}
+            onAddRule={handleAddRule}
+            onToggleDefault={handleToggleRuleDefault}
+            onDeleteRule={handleDeleteRule}
+            onBack={() => setActiveTab('players')}
+          />
+        )}
+
+        {activeTab === 'notices' && (
+          <AnnouncementsView
+            announcements={db.announcements}
+            players={db.players}
+            onAddAnnouncement={handleAddAnnouncement}
+            onUpdateAnnouncement={handleUpdateAnnouncement}
+            onDeleteAnnouncement={handleDeleteAnnouncement}
+            onStartMatchWithPlayers={(ids) => {
+              setPreselectedPlayerIds(ids);
+              setActiveTab('new_match');
+            }}
+          />
+        )}
+      </main>
+
+      <BottomNav
+        activeTab={activeTab}
+        hasLiveMatch={hasOngoingMatch}
+        onSelect={(tab) => {
+          if (tab === 'live') {
+            setViewingMatchId(null);
+            setLiveMode(db.scorerPin && !scorerUnlocked ? 'spectate' : 'score');
+          }
+          setActiveTab(tab);
+        }}
+      />
+
+      {showPinModal && db.scorerPin && (
+        <PinLockModal
+          expectedPin={db.scorerPin}
+          onUnlock={() => {
+            setScorerUnlocked(true);
+            setShowPinModal(false);
+            pendingPinAction?.();
+            setPendingPinAction(null);
+          }}
+          onCancel={() => {
+            setShowPinModal(false);
+            setPendingPinAction(null);
+          }}
+        />
+      )}
+
+      {showSettings && (
+        <SettingsModal
+          db={db}
+          onClose={() => setShowSettings(false)}
+          onReplaceDb={(nextDb) => {
+            setDb(nextDb);
+            setViewingMatchId(null);
+          }}
+          onSyncStatusChange={() => setSyncConfigured(isLiveSyncConfigured())}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

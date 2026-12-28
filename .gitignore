@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# Firebase local cache & deploy artifacts
+.firebase/
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+
+# Environment variables & secrets (never commit these)
+.env
+.env.*
+!.env.example
+*serviceAccount*.json
+*credentials*.json
+*.pem
+*.key
+
+# Editor & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+*.local

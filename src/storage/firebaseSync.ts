@@ -1,0 +1,172 @@
+import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
+import {
+  doc,
+  getFirestore,
+  onSnapshot,
+  setDoc,
+  type Firestore,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import type { AppDatabase, Match } from '../types';
+import { loadFirebaseConfig, type FirebaseConfig } from './db';
+
+const CLUB_DOC_PATH = 'team_elite_vuyyuru';
+
+let cachedApp: FirebaseApp | null = null;
+let cachedDb: Firestore | null = null;
+let cachedKey = '';
+
+function getFirestoreInstance(configOverride?: FirebaseConfig | null): Firestore | null {
+  const cfg = configOverride ?? loadFirebaseConfig();
+  if (!cfg) return null;
+  const key = `${cfg.projectId}:${cfg.apiKey}`;
+  if (cachedDb && cachedKey === key) return cachedDb;
+
+  try {
+    const existing = getApps().find((a) => a.name === 'team-elite-live');
+    cachedApp = existing ?? initializeApp(cfg, 'team-elite-live');
+    cachedDb = getFirestore(cachedApp);
+    cachedKey = key;
+    return cachedDb;
+  } catch (err) {
+    console.warn('Firebase init skipped:', err);
+    return null;
+  }
+}
+
+export function isLiveSyncConfigured(): boolean {
+  return Boolean(loadFirebaseConfig());
+}
+
+/**
+ * Push a live match snapshot to Firebase Firestore (Spark Free tier).
+ * Safe no-op if Firebase is not configured or device is offline.
+ */
+export async function pushLiveMatchSnapshot(
+  match: Match,
+  playerNames: Record<string, string>
+): Promise<{ synced: boolean; error?: string }> {
+  const db = getFirestoreInstance();
+  if (!db) return { synced: false };
+
+  try {
+    await setDoc(
+      doc(db, 'live_matches', match.id),
+      {
+        match,
+        playerNames,
+        updatedAt: new Date().toISOString(),
+      },
+      { merge: true }
+    );
+    return { synced: true };
+  } catch (err) {
+    return {
+      synced: false,
+      error: err instanceof Error ? err.message : 'Sync failed (offline)',
+    };
+  }
+}
+
+/**
+ * Subscribe to a live match document so neighbours/spectators get instant updates.
+ */
+export function subscribeLiveMatch(
+  matchId: string,
+  onData: (payload: { match: Match; playerNames: Record<string, string>; updatedAt: string }) => void,
+  onError?: (msg: string) => void
+): Unsubscribe | null {
+  const db = getFirestoreInstance();
+  if (!db) return null;
+
+  return onSnapshot(
+    doc(db, 'live_matches', matchId),
+    (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() as {
+        match?: Match;
+        playerNames?: Record<string, string>;
+        updatedAt?: string;
+      };
+      if (data.match) {
+        onData({
+          match: data.match,
+          playerNames: data.playerNames || {},
+          updatedAt: data.updatedAt || new Date().toISOString(),
+        });
+      }
+    },
+    (err) => {
+      onError?.(err.message);
+    }
+  );
+}
+
+/**
+ * Push the full shared Team Elite club database (players, grounds, rules,
+ * matches, announcements) so every teammate sees all stats live on their phone.
+ */
+export async function pushClubDatabase(
+  clubDb: AppDatabase,
+  originClientId: string
+): Promise<{ synced: boolean; error?: string }> {
+  const fs = getFirestoreInstance();
+  if (!fs) return { synced: false };
+
+  try {
+    await setDoc(
+      doc(fs, 'club_data', CLUB_DOC_PATH),
+      {
+        ...clubDb,
+        originClientId,
+        updatedAt: clubDb.updatedAt || new Date().toISOString(),
+      },
+      { merge: true }
+    );
+    return { synced: true };
+  } catch (err) {
+    return {
+      synced: false,
+      error: err instanceof Error ? err.message : 'Cloud sync failed (offline)',
+    };
+  }
+}
+
+/**
+ * Subscribe to the shared Team Elite club database for real-time updates
+ * across every teammate's phone.
+ */
+export function subscribeClubDatabase(
+  onData: (payload: { db: AppDatabase; originClientId?: string }) => void,
+  onError?: (msg: string) => void,
+  onConnectedEmpty?: () => void
+): Unsubscribe | null {
+  const fs = getFirestoreInstance();
+  if (!fs) return null;
+
+  return onSnapshot(
+    doc(fs, 'club_data', CLUB_DOC_PATH),
+    (snap) => {
+      if (!snap.exists()) {
+        onConnectedEmpty?.();
+        return;
+      }
+      const data = snap.data() as Partial<AppDatabase> & { originClientId?: string };
+      const normalized: AppDatabase = {
+        players: Array.isArray(data.players) ? data.players : [],
+        grounds: Array.isArray(data.grounds) ? data.grounds : [],
+        rules: Array.isArray(data.rules) ? data.rules : [],
+        matches: Array.isArray(data.matches) ? data.matches : [],
+        announcements: Array.isArray(data.announcements) ? data.announcements : [],
+        activeMatchId: typeof data.activeMatchId === 'string' ? data.activeMatchId : null,
+        clubName: data.clubName || 'Team Elite',
+        clubCity: data.clubCity || 'Vuyyuru',
+        updatedAt: data.updatedAt || new Date().toISOString(),
+      };
+      onData({ db: normalized, originClientId: data.originClientId });
+    },
+    (err) => {
+      onError?.(err.message);
+    }
+  );
+}
