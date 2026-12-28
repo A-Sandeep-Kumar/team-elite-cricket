@@ -372,29 +372,41 @@ export function MatchSetupView({
             <label className="block text-xs font-bold uppercase tracking-wider text-zinc-400">
               Overs per Innings
             </label>
-            <div className="flex flex-wrap gap-2">
-              {[3, 4, 5, 6, 8, 10].map((ov) => (
-                <button
-                  key={ov}
-                  type="button"
-                  onClick={() => setOversLimit(ov)}
-                  className={`px-3.5 py-2 rounded-xl text-sm font-black tabular-nums border transition ${
-                    oversLimit === ov
-                      ? 'bg-amber-400 text-zinc-950 border-amber-400'
-                      : 'bg-zinc-950 text-zinc-200 border-zinc-800'
-                  }`}
-                >
-                  {ov}
-                </button>
-              ))}
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={oversLimit}
-                onChange={(e) => setOversLimit(Math.max(1, Number(e.target.value) || 1))}
-                className="w-16 rounded-xl bg-zinc-950 border border-zinc-800 px-2.5 py-2 text-sm font-bold text-center text-white focus:outline-none focus:border-amber-400"
-              />
+            <div className="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => setOversLimit((v) => Math.max(1, v - 1))}
+                aria-label="Decrease overs"
+                className="w-12 h-12 rounded-2xl bg-zinc-950 border border-zinc-800 text-2xl font-black text-white active:scale-95 transition"
+              >
+                −
+              </button>
+              <div className="flex-1 max-w-[140px]">
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={99}
+                  value={oversLimit}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === '') return setOversLimit(1);
+                    setOversLimit(Math.max(1, Math.min(99, Number(raw) || 1)));
+                  }}
+                  className="w-full rounded-2xl bg-zinc-950 border border-amber-400/50 px-3 py-2.5 text-3xl font-black text-center text-amber-400 tabular-nums focus:outline-none focus:border-amber-400"
+                />
+                <p className="text-[10px] text-center text-zinc-500 mt-1 font-semibold">
+                  Enter any overs (1–99)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOversLimit((v) => Math.min(99, v + 1))}
+                aria-label="Increase overs"
+                className="w-12 h-12 rounded-2xl bg-zinc-950 border border-zinc-800 text-2xl font-black text-white active:scale-95 transition"
+              >
+                +
+              </button>
             </div>
 
             <div className="flex items-center justify-between pt-2 border-t border-zinc-800">
