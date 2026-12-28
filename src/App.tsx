@@ -143,7 +143,16 @@ export function App() {
     }
 
     // Avoid overwriting populated cloud data with a brand-new empty local DB
+    // (still push if there are tombstones so deleting the last player/match syncs!)
+    const hasTombstones =
+      (db.deletedPlayerIds?.length || 0) > 0 ||
+      (db.deletedMatchIds?.length || 0) > 0 ||
+      (db.deletedGroundIds?.length || 0) > 0 ||
+      (db.deletedAnnouncementIds?.length || 0) > 0 ||
+      (db.deletedRuleIds?.length || 0) > 0;
     const isCompletelyEmpty =
+      !hasTombstones &&
+      !db.scorerPin &&
       db.players.length === 0 &&
       db.grounds.length === 0 &&
       db.matches.length === 0 &&
@@ -305,6 +314,11 @@ export function App() {
   };
 
   const handleUpdatePlayer = (updated: Player) => {
+    const existing = db.players.find((p) => p.id === updated.id);
+    if (existing?.ownerUid && !authUser?.isAdmin && authUser?.uid !== existing.ownerUid) {
+      notifyEvent('Locked Profile', `Only ${existing.name}'s Google account or Club Admin can edit this profile.`);
+      return;
+    }
     mutateDb((prev) => ({
       ...prev,
       players: prev.players.map((p) => (p.id === updated.id ? updated : p)),
@@ -312,6 +326,11 @@ export function App() {
   };
 
   const handleDeletePlayer = (id: string) => {
+    const existing = db.players.find((p) => p.id === id);
+    if (existing?.ownerUid && !authUser?.isAdmin && authUser?.uid !== existing.ownerUid) {
+      notifyEvent('Locked Profile', `Only ${existing.name}'s Google account or Club Admin can delete this profile.`);
+      return;
+    }
     mutateDb((prev) => ({
       ...prev,
       players: prev.players.filter((p) => p.id !== id),
@@ -322,15 +341,22 @@ export function App() {
   const handleDeleteMatch = (matchId: string) => {
     const match = db.matches.find((m) => m.id === matchId);
     const label = match ? `${match.teamA.name} vs ${match.teamB.name}` : 'this match';
-    if (!window.confirm(`Delete "${label}" permanently? This cannot be undone.`)) return;
-    mutateDb((prev) => ({
-      ...prev,
-      matches: prev.matches.filter((m) => m.id !== matchId),
-      activeMatchId: prev.activeMatchId === matchId ? null : prev.activeMatchId,
-      deletedMatchIds: Array.from(new Set([...(prev.deletedMatchIds || []), matchId])),
-    }));
-    if (viewingMatchId === matchId) setViewingMatchId(null);
-    notifyEvent('Match Deleted', `Removed ${label}.`);
+    const doDelete = () => {
+      if (!window.confirm(`Delete "${label}" permanently? This cannot be undone.`)) return;
+      mutateDb((prev) => ({
+        ...prev,
+        matches: prev.matches.filter((m) => m.id !== matchId),
+        activeMatchId: prev.activeMatchId === matchId ? null : prev.activeMatchId,
+        deletedMatchIds: Array.from(new Set([...(prev.deletedMatchIds || []), matchId])),
+      }));
+      if (viewingMatchId === matchId) setViewingMatchId(null);
+      notifyEvent('Match Deleted', `Removed ${label}.`);
+    };
+    if (db.scorerPin && !scorerUnlocked && !authUser?.isAdmin) {
+      requireScorerUnlock(doDelete);
+      return;
+    }
+    doDelete();
   };
 
   const handleAddGround = (ground: Ground) => {
