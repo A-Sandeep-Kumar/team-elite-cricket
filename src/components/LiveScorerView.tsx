@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Clock,
   Eye,
+  RefreshCw,
   Share2,
   Shield,
   Sparkles,
@@ -24,6 +25,7 @@ import {
   appendBallEvent,
   computeInningsState,
   getSideRoster,
+  replacePlayerInInnings,
   undoLastBall,
 } from '../engine/scoringEngine';
 import { GULLY_MOMENT_PRESETS, generateId } from '../engine/defaults';
@@ -98,6 +100,11 @@ export function LiveScorerView({
   const [outPlayerId, setOutPlayerId] = useState('');
   const [fielderId, setFielderId] = useState('');
   const [wicketNote, setWicketNote] = useState('');
+  const [runOutRuns, setRunOutRuns] = useState(0);
+
+  const [showFixPlayerModal, setShowFixPlayerModal] = useState(false);
+  const [fixWrongId, setFixWrongId] = useState('');
+  const [fixRightId, setFixRightId] = useState('');
 
   const [showNoBallModal, setShowNoBallModal] = useState(false);
   const [showLatePlayerModal, setShowLatePlayerModal] = useState(false);
@@ -248,6 +255,7 @@ export function LiveScorerView({
     setOutPlayerId(effectiveStrikerId || '');
     setFielderId(innMeta.wicketKeeperId || '');
     setWicketNote('');
+    setRunOutRuns(0);
     setShowWicketModal(true);
   };
 
@@ -255,13 +263,22 @@ export function LiveScorerView({
     if (!outPlayerId) return;
     // Retired Out / Hurt happens between deliveries (does NOT consume a legal ball!)
     const countsAsLegalBall = wicketType !== 'retired_out';
-    recordBall(0, 'none', 0, countsAsLegalBall, {
+    const runsCompleted = wicketType === 'run_out' ? runOutRuns : 0;
+    recordBall(runsCompleted, 'none', 0, countsAsLegalBall, {
       type: wicketType,
       outPlayerId,
       fielderId: fielderId || undefined,
       note: wicketNote.trim() || undefined,
     });
     setShowWicketModal(false);
+  };
+
+  const handleConfirmFixPlayer = () => {
+    if (!fixWrongId || !fixRightId || fixWrongId === fixRightId) return;
+    onUpdateMatch(replacePlayerInInnings(match, fixWrongId, fixRightId));
+    setShowFixPlayerModal(false);
+    setFixWrongId('');
+    setFixRightId('');
   };
 
   const handleStartSecondInnings = () => {
@@ -356,6 +373,19 @@ export function LiveScorerView({
           Home
         </button>
         <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setFixWrongId(effectiveStrikerId || '');
+              setFixRightId('');
+              setShowFixPlayerModal(true);
+            }}
+            title="Fix wrong batter or bowler name without losing runs"
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-[11px] font-bold text-sky-400"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Fix
+          </button>
           <button
             type="button"
             onClick={() => setShowLatePlayerModal(true)}
@@ -936,6 +966,29 @@ export function LiveScorerView({
                   ))}
               </div>
             </div>
+            {wicketType === 'run_out' && (
+              <div>
+                <label className="text-[11px] font-bold text-zinc-400">
+                  Runs completed before Run Out
+                </label>
+                <div className="grid grid-cols-4 gap-2 mt-1">
+                  {[0, 1, 2, 3].map((r) => (
+                    <button
+                      key={r}
+                      type="button"
+                      onClick={() => setRunOutRuns(r)}
+                      className={`py-2 rounded-xl text-sm font-black border ${
+                        runOutRuns === r
+                          ? 'bg-amber-400 text-zinc-950 border-amber-400'
+                          : 'bg-zinc-900 text-zinc-300 border-zinc-800'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             {WICKET_OPTIONS.find((w) => w.type === wicketType)?.needsFielder && (
               <div>
                 <label className="text-[11px] font-bold text-zinc-400">Fielder / Catcher</label>
@@ -992,6 +1045,83 @@ export function LiveScorerView({
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* FIX WRONG PLAYER MODAL (preserves all runs & balls!) */}
+      {showFixPlayerModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center p-0 sm:p-4">
+          <div className="w-full max-w-lg rounded-t-3xl bg-zinc-950 border border-sky-400/40 p-5 space-y-4 safe-bottom">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-sky-400">
+                Fix Wrong Player (Keep All Runs!)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowFixPlayerModal(false)}
+                className="text-zinc-400"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400">
+              Replaces the wrong batter/bowler across this entire innings — every single run, ball, boundary & wicket stays intact!
+            </p>
+            <div className="space-y-2.5">
+              <div>
+                <label className="text-[11px] font-bold text-zinc-400">
+                  Wrong player currently selected
+                </label>
+                <select
+                  value={fixWrongId}
+                  onChange={(e) => setFixWrongId(e.target.value)}
+                  className="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-sm text-white"
+                >
+                  <option value="">Choose wrong player</option>
+                  {Array.from(
+                    new Set([
+                      ...state.batterOrder,
+                      ...state.bowlerOrder,
+                      ...(effectiveStrikerId ? [effectiveStrikerId] : []),
+                      ...(effectiveNonStrikerId ? [effectiveNonStrikerId] : []),
+                      ...(state.currentBowlerId ? [state.currentBowlerId] : []),
+                    ])
+                  ).map((id) => (
+                    <option key={id} value={id}>
+                      {playerName(id)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="text-[11px] font-bold text-zinc-400">
+                  Replace with correct player
+                </label>
+                <select
+                  value={fixRightId}
+                  onChange={(e) => setFixRightId(e.target.value)}
+                  className="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 text-sm text-white"
+                >
+                  <option value="">Choose correct player</option>
+                  {allPlayers
+                    .filter((p) => p.id !== fixWrongId)
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                </select>
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={!fixWrongId || !fixRightId || fixWrongId === fixRightId}
+              onClick={handleConfirmFixPlayer}
+              className="w-full py-3.5 rounded-2xl bg-sky-400 text-zinc-950 font-black text-sm disabled:opacity-40"
+            >
+              Replace Player & Keep Score
+            </button>
           </div>
         </div>
       )}

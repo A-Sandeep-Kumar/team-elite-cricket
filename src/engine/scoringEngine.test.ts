@@ -7,6 +7,7 @@ import {
   computeHeadToHead,
   computeInningsState,
   getSideRoster,
+  replacePlayerInInnings,
   undoLastBall,
 } from './scoringEngine';
 import type { Match } from '../types';
@@ -512,5 +513,38 @@ describe('Team Elite Gully Scoring Engine', () => {
     const sC = computeInningsState(mC, 1);
     expect(sC.strikerId).toBe('sunny');
     expect(sC.nonStrikerId).toBe('joker');
+  });
+
+  it('replaces a wrongly selected striker mid-over without losing any runs or balls', () => {
+    let m = makeBaseMatch({ oversLimit: 2 });
+    // Accidentally scored 2 balls (6 + 1 = 7 runs) under 'p2' instead of 'sunny'
+    m = appendBallEvent(m, {
+      strikerId: 'p2',
+      nonStrikerId: 'joker',
+      bowlerId: 'p3',
+      batRuns: 6,
+      extraType: 'none',
+      extraRuns: 0,
+      isLegal: true,
+    });
+    m = appendBallEvent(m, {
+      strikerId: 'p2',
+      nonStrikerId: 'joker',
+      bowlerId: 'p3',
+      batRuns: 1,
+      extraType: 'none',
+      extraRuns: 0,
+      isLegal: true,
+    });
+
+    // Replace wrong 'p2' with correct 'sunny'
+    m = replacePlayerInInnings(m, 'p2', 'sunny');
+    const state = computeInningsState(m, 1);
+    expect(state.runs).toBe(7);
+    expect(state.oversText).toBe('0.2');
+    expect(state.batters['sunny'].runs).toBe(7);
+    expect(state.batters['sunny'].balls).toBe(2);
+    expect(state.batters['p2']).toBeUndefined();
+    expect(state.nonStrikerId).toBe('sunny'); // After 1 run, sunny rotated to non-striker
   });
 });

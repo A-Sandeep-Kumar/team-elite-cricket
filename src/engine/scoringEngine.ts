@@ -544,6 +544,61 @@ export function undoLastBall(match: Match): Match {
   };
 }
 
+/**
+ * Fix a wrongly selected player name mid-innings without losing a single run,
+ * ball, boundary, wicket, or over (replaces every reference cleanly in the event log).
+ */
+export function replacePlayerInInnings(
+  match: Match,
+  wrongPlayerId: string,
+  correctPlayerId: string
+): Match {
+  if (!wrongPlayerId || !correctPlayerId || wrongPlayerId === correctPlayerId) {
+    return match;
+  }
+  const innIdx = match.currentInningsNumber - 1;
+  const inn = match.innings[innIdx];
+  if (!inn) return match;
+
+  const swap = (id?: string) => (id === wrongPlayerId ? correctPlayerId : id);
+
+  const updatedEvents = inn.events.map((ev) => ({
+    ...ev,
+    strikerId: swap(ev.strikerId) || ev.strikerId,
+    nonStrikerId: swap(ev.nonStrikerId) || ev.nonStrikerId,
+    bowlerId: swap(ev.bowlerId) || ev.bowlerId,
+    wicket: ev.wicket
+      ? {
+          ...ev.wicket,
+          outPlayerId: swap(ev.wicket.outPlayerId) || ev.wicket.outPlayerId,
+          fielderId: swap(ev.wicket.fielderId),
+        }
+      : undefined,
+  }));
+
+  const updatedInn: InningsMeta = {
+    ...inn,
+    openingStrikerId: swap(inn.openingStrikerId),
+    openingNonStrikerId: swap(inn.openingNonStrikerId),
+    openingBowlerId: swap(inn.openingBowlerId),
+    currentBowlerId: swap(inn.currentBowlerId),
+    pendingNewBatterId: swap(inn.pendingNewBatterId),
+    wicketKeeperId: swap(inn.wicketKeeperId),
+    events: updatedEvents,
+  };
+
+  const nextInnings: [InningsMeta, InningsMeta?] =
+    match.currentInningsNumber === 1
+      ? [updatedInn, match.innings[1]]
+      : [match.innings[0], updatedInn];
+
+  return {
+    ...match,
+    innings: nextInnings,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export function addLatePlayerToMatch(
   match: Match,
   playerId: string,
