@@ -131,6 +131,15 @@ export function HomeView({
         <div className="flex items-center gap-1.5">
           <button
             type="button"
+            onClick={() => onNavigate('notices')}
+            aria-label="Notices"
+            title="Notice Board & Polls"
+            className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-amber-400 hover:border-amber-400/40 transition-colors"
+          >
+            <Megaphone className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
             onClick={onToggleTheme}
             aria-label="Toggle theme"
             title={theme === 'dark' ? 'Switch to Royal Ivory (Light)' : 'Switch to Royal Obsidian (Dark)'}

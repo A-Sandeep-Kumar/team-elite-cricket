@@ -1,6 +1,6 @@
 import {
+  Calendar,
   Home,
-  Megaphone,
   PlusCircle,
   Radio,
   Trophy,
@@ -9,6 +9,7 @@ import {
 
 export type AppTab =
   | 'home'
+  | 'matches'
   | 'new_match'
   | 'live'
   | 'stats'
@@ -25,15 +26,15 @@ interface BottomNavProps {
 export function BottomNav({ activeTab, hasLiveMatch, onSelect }: BottomNavProps) {
   const items: Array<{ id: AppTab; label: string; icon: typeof Home; highlight?: boolean }> = [
     { id: 'home', label: 'Home', icon: Home },
-    { id: 'stats', label: 'Stats', icon: Trophy },
+    { id: 'matches', label: 'Matches', icon: Calendar },
     {
       id: hasLiveMatch ? 'live' : 'new_match',
-      label: hasLiveMatch ? 'Live' : 'Match',
+      label: hasLiveMatch ? 'Live' : 'New',
       icon: hasLiveMatch ? Radio : PlusCircle,
       highlight: true,
     },
+    { id: 'stats', label: 'Stats', icon: Trophy },
     { id: 'players', label: 'Squad', icon: Users },
-    { id: 'notices', label: 'Notices', icon: Megaphone },
   ];
 
   return (

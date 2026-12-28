@@ -35,6 +35,7 @@ import { StatsView } from './components/StatsView';
 import { PlayersGroundsView } from './components/PlayersGroundsView';
 import { RulesView } from './components/RulesView';
 import { AnnouncementsView } from './components/AnnouncementsView';
+import { MatchesHistoryView } from './components/MatchesHistoryView';
 import { SettingsModal } from './components/SettingsModal';
 import { PinLockModal } from './components/PinLockModal';
 
@@ -555,13 +556,20 @@ export function App() {
               }
               setActiveTab(tab);
             }}
-            onOpenPastMatches={() => {
-              setStatsInitialTab('matches');
-              setActiveTab('stats');
-            }}
+            onOpenPastMatches={() => setActiveTab('matches')}
             onDeleteMatch={handleDeleteMatch}
             onOpenMatch={handleOpenMatch}
             onOpenSettings={() => setShowSettings(true)}
+          />
+        )}
+
+        {activeTab === 'matches' && (
+          <MatchesHistoryView
+            matches={db.matches}
+            playerName={playerName}
+            onOpenMatch={handleOpenMatch}
+            onDeleteMatch={handleDeleteMatch}
+            onNewMatch={() => setActiveTab('new_match')}
           />
         )}
 
