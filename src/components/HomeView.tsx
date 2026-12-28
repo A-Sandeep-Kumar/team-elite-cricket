@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   ChevronRight,
   Crown,
+  Eye,
   MapPin,
   Megaphone,
   Moon,
@@ -30,6 +31,7 @@ interface HomeViewProps {
   syncState: 'synced' | 'syncing' | 'offline';
   theme: 'dark' | 'light';
   myPlayerId: string | null;
+  visitorCount?: number | null;
   onSelectMyPlayer: (id: string | null) => void;
   onUpdatePlayer: (player: Player) => void;
   onToggleTheme: () => void;
@@ -46,6 +48,7 @@ export function HomeView({
   syncState,
   theme,
   myPlayerId,
+  visitorCount,
   onSelectMyPlayer,
   onUpdatePlayer,
   onToggleTheme,
@@ -489,9 +492,18 @@ export function HomeView({
         )}
       </section>
 
-      <p className="text-center text-[10px] font-semibold text-zinc-500 pt-1">
-        Crafted by <span className="text-amber-400 font-bold">Sunny</span> • Team Elite Vuyyuru
-      </p>
+      <div className="flex flex-col items-center gap-1.5 pt-1">
+        {visitorCount !== null && visitorCount !== undefined && (
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-900 border border-amber-400/25 text-[11px] font-bold text-zinc-300 tabular-nums">
+            <Eye className="w-3.5 h-3.5 text-amber-400" />
+            <span className="text-amber-400 font-black">{visitorCount.toLocaleString()}</span>
+            {visitorCount === 1 ? 'Visit' : 'Visits'}
+          </span>
+        )}
+        <p className="text-center text-[10px] font-semibold text-zinc-500">
+          Crafted by <span className="text-amber-400 font-bold">Sunny</span> • Team Elite Vuyyuru
+        </p>
+      </div>
 
       {/* Who Am I Picker Modal */}
       {showMePicker && (

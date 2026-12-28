@@ -1,12 +1,28 @@
 import { useState } from 'react';
-import { CreditCard, MapPin, Pencil, Plus, Scale, Trash2, Users } from 'lucide-react';
+import {
+  BadgeCheck,
+  CreditCard,
+  Lock,
+  LogIn,
+  MapPin,
+  Pencil,
+  Plus,
+  Scale,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import type { AppDatabase, Ground, Player, PlayerRole } from '../types';
 import { generateId } from '../engine/defaults';
+import { getOrCreateDeviceId } from '../storage/db';
+import { canEditOrDeletePlayer, type AuthProfile } from '../storage/firebaseAuth';
 import { PlayerCardModal } from './PlayerCardModal';
 import { EditPlayerModal } from './EditPlayerModal';
+import { PinLockModal } from './PinLockModal';
 
 interface PlayersGroundsViewProps {
   db: AppDatabase;
+  authUser: AuthProfile | null;
+  onSignInGoogle: () => Promise<{ user: AuthProfile | null; error?: string }>;
   onAddPlayer: (player: Player) => void;
   onUpdatePlayer: (player: Player) => void;
   onDeletePlayer: (id: string) => void;
@@ -17,6 +33,8 @@ interface PlayersGroundsViewProps {
 
 export function PlayersGroundsView({
   db,
+  authUser,
+  onSignInGoogle,
   onAddPlayer,
   onUpdatePlayer,
   onDeletePlayer,
@@ -27,12 +45,34 @@ export function PlayersGroundsView({
   const [tab, setTab] = useState<'players' | 'grounds'>('players');
   const [cardPlayer, setCardPlayer] = useState<Player | null>(null);
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
+  const [pinGuard, setPinGuard] = useState<{
+    player: Player;
+    action: 'edit' | 'delete';
+  } | null>(null);
+  const [guardNotice, setGuardNotice] = useState('');
+  const deviceId = getOrCreateDeviceId();
 
   // Player form
   const [name, setName] = useState('');
   const [nickname, setNickname] = useState('');
   const [jersey, setJersey] = useState('');
+  const [newProfilePin, setNewProfilePin] = useState('');
   const [role, setRole] = useState<PlayerRole>('all-rounder');
+
+  const requestPlayerAction = (player: Player, action: 'edit' | 'delete') => {
+    setGuardNotice('');
+    const check = canEditOrDeletePlayer(player, authUser, action, deviceId);
+    if (check.allowed) {
+      if (action === 'edit') setEditingPlayer(player);
+      else onDeletePlayer(player.id);
+      return;
+    }
+    if (check.needsPin) {
+      setPinGuard({ player, action });
+      return;
+    }
+    setGuardNotice(check.reason || 'You do not have permission to change this profile.');
+  };
 
   // Ground form
   const [gName, setGName] = useState('');
@@ -41,17 +81,23 @@ export function PlayersGroundsView({
 
   const handleAddPlayer = () => {
     if (!name.trim()) return;
+    const cleanPin = newProfilePin.replace(/\D/g, '').slice(0, 4);
     onAddPlayer({
       id: generateId('pl'),
       name: name.trim(),
       nickname: nickname.trim() || undefined,
       jerseyNumber: jersey ? Number(jersey) : undefined,
       role,
+      profilePin: cleanPin.length === 4 ? cleanPin : undefined,
+      ownerUid: authUser?.uid,
+      createdByClientId: deviceId,
       createdAt: new Date().toISOString(),
     });
     setName('');
     setNickname('');
     setJersey('');
+    setNewProfilePin('');
+    setGuardNotice('');
   };
 
   const handleAddGround = () => {
@@ -111,6 +157,20 @@ export function PlayersGroundsView({
 
       {tab === 'players' ? (
         <div className="space-y-3">
+          {!authUser && (
+            <button
+              type="button"
+              onClick={() => void onSignInGoogle()}
+              className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-amber-400/35 text-xs font-bold text-white hover:border-amber-400 transition"
+            >
+              <span className="flex items-center gap-2">
+                <LogIn className="w-4 h-4 text-amber-400" />
+                Sign in with Google to lock your profile
+              </span>
+              <span className="text-[10px] font-black uppercase text-amber-400">Free</span>
+            </button>
+          )}
+
           <div className="rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-2.5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400">
               Add Squad Player
@@ -153,6 +213,15 @@ export function PlayersGroundsView({
                 </button>
               ))}
             </div>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={newProfilePin}
+              onChange={(e) => setNewProfilePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="Optional 4-digit personal PIN (protects edit/delete)"
+              className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-white tracking-wider"
+            />
             <button
               type="button"
               onClick={handleAddPlayer}
@@ -162,6 +231,12 @@ export function PlayersGroundsView({
               Add Player
             </button>
           </div>
+
+          {guardNotice && (
+            <div className="rounded-xl bg-amber-400/15 border border-amber-400/40 px-3 py-2 text-xs font-semibold text-amber-300">
+              {guardNotice}
+            </div>
+          )}
 
           <div className="space-y-2">
             {db.players.map((p) => (
@@ -182,10 +257,20 @@ export function PlayersGroundsView({
                     </span>
                   )}
                   <div>
-                    <div className="text-sm font-bold text-white">
-                      {p.name}
+                    <div className="text-sm font-bold text-white flex items-center gap-1.5">
+                      <span>{p.name}</span>
+                      {p.ownerUid && (
+                        <span title="Verified Google-Owned Profile" className="text-sky-400">
+                          <BadgeCheck className="w-3.5 h-3.5" />
+                        </span>
+                      )}
+                      {p.profilePin && (
+                        <span title="PIN Protected" className="text-emerald-400">
+                          <Lock className="w-3 h-3" />
+                        </span>
+                      )}
                       {p.nickname ? (
-                        <span className="text-xs font-medium text-zinc-400 ml-1.5">
+                        <span className="text-xs font-medium text-zinc-400">
                           "{p.nickname}"
                         </span>
                       ) : null}
@@ -199,7 +284,7 @@ export function PlayersGroundsView({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => setEditingPlayer(p)}
+                    onClick={() => requestPlayerAction(p, 'edit')}
                     title="Edit player profile & photo"
                     className="p-2 rounded-lg text-zinc-300 hover:text-amber-400"
                   >
@@ -215,7 +300,8 @@ export function PlayersGroundsView({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onDeletePlayer(p.id)}
+                    onClick={() => requestPlayerAction(p, 'delete')}
+                    title="Delete player"
                     className="p-2 rounded-lg text-zinc-500 hover:text-red-400"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -303,15 +389,40 @@ export function PlayersGroundsView({
           player={db.players.find((p) => p.id === cardPlayer.id) || cardPlayer}
           matches={db.matches}
           onClose={() => setCardPlayer(null)}
-          onUpdatePlayer={onUpdatePlayer}
+          onRequestEdit={() => {
+            const p = db.players.find((x) => x.id === cardPlayer.id) || cardPlayer;
+            requestPlayerAction(p, 'edit');
+          }}
         />
       )}
 
       {editingPlayer && (
         <EditPlayerModal
           player={editingPlayer}
-          onSave={onUpdatePlayer}
+          onSave={(updated) => {
+            onUpdatePlayer({
+              ...updated,
+              // Claim unowned legacy profiles automatically when edited while signed in with Google
+              ownerUid: updated.ownerUid || (!authUser?.isAdmin ? authUser?.uid : undefined),
+            });
+          }}
           onClose={() => setEditingPlayer(null)}
+        />
+      )}
+
+      {pinGuard && (
+        <PinLockModal
+          expectedPin={pinGuard.player.profilePin || db.scorerPin || ''}
+          secondaryPin={db.scorerPin}
+          title={pinGuard.action === 'delete' ? 'Delete Protected Profile' : 'Profile Owner PIN'}
+          subtitle={`Enter ${pinGuard.player.name}'s 4-digit PIN (or Admin PIN) to ${pinGuard.action} this profile.`}
+          onUnlock={() => {
+            const target = pinGuard;
+            setPinGuard(null);
+            if (target.action === 'edit') setEditingPlayer(target.player);
+            else onDeletePlayer(target.player.id);
+          }}
+          onCancel={() => setPinGuard(null)}
         />
       )}
     </div>

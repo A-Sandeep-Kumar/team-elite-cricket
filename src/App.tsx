@@ -12,9 +12,17 @@ import {
   isLiveSyncConfigured,
   pushClubDatabase,
   pushLiveMatchSnapshot,
+  recordAppVisit,
   subscribeClubDatabase,
   subscribeLiveMatch,
+  subscribeVisitorCount,
 } from './storage/firebaseSync';
+import {
+  signInWithGoogle,
+  signOutGoogle,
+  subscribeAuthUser,
+  type AuthProfile,
+} from './storage/firebaseAuth';
 import { BUILT_IN_RULES, generateId } from './engine/defaults';
 import { sendLocalNotification } from './utils/notifications';
 import { BottomNav, type AppTab } from './components/BottomNav';
@@ -40,6 +48,31 @@ export function App() {
   const [pendingPinAction, setPendingPinAction] = useState<(() => void) | null>(null);
   const [preselectedPlayerIds, setPreselectedPlayerIds] = useState<string[] | null>(null);
   const [liveToast, setLiveToast] = useState<{ title: string; body: string } | null>(null);
+  const [visitorCount, setVisitorCount] = useState<number | null>(null);
+  const [authUser, setAuthUser] = useState<AuthProfile | null>(null);
+
+  useEffect(() => {
+    const unsub = subscribeAuthUser((u) => setAuthUser(u));
+    return () => unsub();
+  }, []);
+
+  const handleSignInGoogle = async () => {
+    const res = await signInWithGoogle();
+    if (res.user) {
+      notifyEvent(
+        res.user.isAdmin ? '👑 Signed in as Admin' : '✅ Signed in',
+        `Welcome, ${res.user.displayName}!`
+      );
+    } else if (res.error) {
+      notifyEvent('Sign-In Notice', res.error);
+    }
+    return res;
+  };
+
+  const handleSignOutGoogle = async () => {
+    await signOutGoogle();
+    notifyEvent('Signed Out', 'Viewing stays open — sign in anytime to manage your profile.');
+  };
 
   const notifyEvent = (title: string, body: string) => {
     setLiveToast({ title, body });
@@ -128,6 +161,16 @@ export function App() {
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     };
   }, [db]);
+
+  // Live visitor counter (1 increment per session, synced via Firestore)
+  useEffect(() => {
+    if (!syncConfigured) return;
+    void recordAppVisit();
+    const unsub = subscribeVisitorCount((count) => setVisitorCount(count));
+    return () => {
+      unsub?.();
+    };
+  }, [syncConfigured]);
 
   // Subscribe to shared Team Elite club database for real-time cross-phone sync
   useEffect(() => {
@@ -450,6 +493,7 @@ export function App() {
             syncState={syncState}
             theme={theme}
             myPlayerId={myPlayerId}
+            visitorCount={visitorCount}
             onSelectMyPlayer={handleSelectMyPlayer}
             onUpdatePlayer={handleUpdatePlayer}
             onToggleTheme={toggleTheme}
@@ -529,6 +573,8 @@ export function App() {
         {activeTab === 'players' && (
           <PlayersGroundsView
             db={db}
+            authUser={authUser}
+            onSignInGoogle={handleSignInGoogle}
             onAddPlayer={handleAddPlayer}
             onUpdatePlayer={handleUpdatePlayer}
             onDeletePlayer={handleDeletePlayer}
@@ -594,6 +640,9 @@ export function App() {
       {showSettings && (
         <SettingsModal
           db={db}
+          authUser={authUser}
+          onSignInGoogle={handleSignInGoogle}
+          onSignOutGoogle={handleSignOutGoogle}
           onClose={() => setShowSettings(false)}
           onReplaceDb={(nextDb) => {
             setDb(nextDb);

@@ -148,29 +148,149 @@ html.theme-light .text-orange-400 {
 }
 
 /* Keep Royal Gold Collector Player Card crisp in both Dark and Light themes */
-.player-card-dark .text-white {
+.player-card-dark,
+.holo-card {
+  color: #f8fafc !important;
+}
+.player-card-dark .text-white,
+.holo-card .text-white {
   color: #ffffff !important;
 }
-.player-card-dark .text-zinc-300 {
+.player-card-dark .text-zinc-200,
+.holo-card .text-zinc-200 {
+  color: #e4e4e7 !important;
+}
+.player-card-dark .text-zinc-300,
+.holo-card .text-zinc-300 {
   color: #d4d4d8 !important;
 }
-.player-card-dark .text-zinc-400 {
+.player-card-dark .text-zinc-400,
+.holo-card .text-zinc-400 {
   color: #a1a1aa !important;
 }
-.player-card-dark .text-amber-300 {
+.player-card-dark .text-zinc-500,
+.holo-card .text-zinc-500 {
+  color: #71717a !important;
+}
+.player-card-dark .text-amber-300,
+.holo-card .text-amber-300 {
   color: #fde047 !important;
 }
-.player-card-dark .text-amber-400 {
+.player-card-dark .text-amber-400,
+.holo-card .text-amber-400 {
   color: #facc15 !important;
 }
-.player-card-dark .bg-zinc-800 {
+.player-card-dark .text-sky-400,
+.holo-card .text-sky-400 {
+  color: #38bdf8 !important;
+}
+.player-card-dark .text-emerald-300,
+.holo-card .text-emerald-300 {
+  color: #6ee7b7 !important;
+}
+.player-card-dark .text-emerald-400,
+.holo-card .text-emerald-400 {
+  color: #34d399 !important;
+}
+.player-card-dark .bg-zinc-800,
+.holo-card .bg-zinc-800 {
   background-color: rgba(255, 255, 255, 0.14) !important;
 }
-.player-card-dark .bg-zinc-900\/90 {
-  background-color: rgba(24, 24, 27, 0.9) !important;
+.player-card-dark .bg-zinc-900,
+.holo-card .bg-zinc-900 {
+  background-color: rgba(20, 20, 24, 0.9) !important;
 }
-.player-card-dark .border-zinc-700 {
-  border-color: rgba(255, 255, 255, 0.18) !important;
+.player-card-dark .bg-zinc-900\/90,
+.holo-card .bg-zinc-900\/90 {
+  background-color: rgba(20, 20, 24, 0.92) !important;
+}
+.player-card-dark .border-zinc-700,
+.holo-card .border-zinc-700 {
+  border-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+/* Futuristic holographic card entrance + shimmer sweep */
+@keyframes card-spring-in {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.92) rotateX(8deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotateX(0deg);
+  }
+}
+
+@keyframes holo-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  55% {
+    transform: translateX(220%) skewX(-22deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-22deg);
+  }
+}
+
+@keyframes glow-pulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px rgba(250, 204, 21, 0.45),
+      0 20px 55px -15px rgba(250, 204, 21, 0.28),
+      0 0 28px rgba(56, 189, 248, 0.12);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px rgba(253, 224, 71, 0.75),
+      0 22px 60px -12px rgba(250, 204, 21, 0.42),
+      0 0 38px rgba(56, 189, 248, 0.22);
+  }
+}
+
+.holo-card {
+  position: relative;
+  overflow: hidden;
+  animation:
+    card-spring-in 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    glow-pulse 3.6s ease-in-out infinite;
+}
+
+.holo-shimmer {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.12) 45%,
+    rgba(250, 204, 21, 0.18) 55%,
+    transparent 100%
+  );
+  animation: holo-sweep 4.8s ease-in-out infinite;
+  z-index: 1;
+}
+
+.holo-grid {
+  background-image:
+    linear-gradient(rgba(250, 204, 21, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(250, 204, 21, 0.055) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
+@keyframes bar-fill {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.stat-bar-anim {
+  transform-origin: left center;
+  animation: bar-fill 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 /* Subtle royal heritage glow in dark mode */

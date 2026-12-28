@@ -3,11 +3,21 @@ import { Lock, X } from 'lucide-react';
 
 interface PinLockModalProps {
   expectedPin: string;
+  secondaryPin?: string; // e.g. Admin/Scorer PIN fallback for player profile recovery
+  title?: string;
+  subtitle?: string;
   onUnlock: () => void;
   onCancel: () => void;
 }
 
-export function PinLockModal({ expectedPin, onUnlock, onCancel }: PinLockModalProps) {
+export function PinLockModal({
+  expectedPin,
+  secondaryPin,
+  title = 'Scorer PIN',
+  subtitle = 'Enter the 4-digit scorer PIN to edit scores (everyone can watch live freely).',
+  onUnlock,
+  onCancel,
+}: PinLockModalProps) {
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
 
@@ -17,31 +27,29 @@ export function PinLockModal({ expectedPin, onUnlock, onCancel }: PinLockModalPr
     setPin(next);
     setError('');
     if (next.length === 4) {
-      if (next === expectedPin) {
+      if (next === expectedPin || (secondaryPin && next === secondaryPin)) {
         onUnlock();
       } else {
-        setError('Wrong Scorer PIN — view mode stays unlocked!');
+        setError('Wrong PIN — access denied!');
         window.setTimeout(() => setPin(''), 350);
       }
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="w-full max-w-xs rounded-3xl bg-zinc-950 border border-amber-400/40 p-5 space-y-4 text-center shadow-2xl">
+    <div className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
+      <div className="player-card-dark w-full max-w-xs rounded-3xl bg-zinc-950 border border-amber-400/40 p-5 space-y-4 text-center shadow-2xl">
         <div className="flex items-center justify-between">
           <span className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-amber-400">
             <Lock className="w-3.5 h-3.5" />
-            Scorer PIN
+            {title}
           </span>
           <button type="button" onClick={onCancel} className="text-zinc-400 p-1">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="text-xs text-zinc-400">
-          Enter the 4-digit scorer PIN to edit scores (everyone can watch live freely).
-        </p>
+        <p className="text-xs text-zinc-400">{subtitle}</p>
 
         <div className="flex justify-center gap-3 py-1">
           {[0, 1, 2, 3].map((idx) => (

@@ -5,14 +5,18 @@ import {
   ChevronDown,
   ChevronUp,
   Cloud,
+  Crown,
   Database,
   Download,
   Lock,
+  LogIn,
+  LogOut,
   Sparkles,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
+import type { AuthProfile } from '../storage/firebaseAuth';
 import type { AppDatabase } from '../types';
 import {
   exportDatabaseJson,
@@ -32,6 +36,9 @@ import {
 
 interface SettingsModalProps {
   db: AppDatabase;
+  authUser: AuthProfile | null;
+  onSignInGoogle: () => Promise<{ user: AuthProfile | null; error?: string }>;
+  onSignOutGoogle: () => Promise<void>;
   onClose: () => void;
   onReplaceDb: (db: AppDatabase) => void;
   onSyncStatusChange: () => void;
@@ -39,6 +46,9 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   db,
+  authUser,
+  onSignInGoogle,
+  onSignOutGoogle,
   onClose,
   onReplaceDb,
   onSyncStatusChange,
@@ -246,6 +256,63 @@ export function SettingsModal({
               {message}
             </div>
           )}
+
+          {/* Google Account Verification */}
+          <div className="rounded-2xl bg-zinc-900 border border-amber-400/35 p-4 space-y-2.5">
+            {authUser ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {authUser.photoURL ? (
+                    <img
+                      src={authUser.photoURL}
+                      alt={authUser.displayName}
+                      className="w-10 h-10 rounded-full object-cover ring-2 ring-amber-400 shrink-0"
+                    />
+                  ) : (
+                    <span className="w-10 h-10 rounded-full bg-amber-400/20 text-amber-400 font-black flex items-center justify-center shrink-0">
+                      {authUser.displayName.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-white flex items-center gap-1.5 truncate">
+                      <span className="truncate">{authUser.displayName}</span>
+                      {authUser.isAdmin && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-400 text-zinc-950 text-[9px] font-black uppercase shrink-0">
+                          <Crown className="w-2.5 h-2.5" /> Admin
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-zinc-400 truncate">{authUser.email}</div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void onSignOutGoogle()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-bold text-zinc-300 shrink-0"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Out
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="text-xs font-bold text-white">
+                  Protect Your Player Profile with Google
+                </div>
+                <p className="text-[11px] text-zinc-400">
+                  1-tap Google Sign-In locks your profile so only you (or Club Admin) can edit or delete it. Watching live scores stays open with no login.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void onSignInGoogle()}
+                  className="w-full py-2.5 rounded-xl bg-white text-zinc-950 font-black text-xs flex items-center justify-center gap-2 shadow active:scale-[0.98] transition"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Continue with Google
+                </button>
+              </div>
+            )}
+          </div>
 
           {/* Cloud Status Pill */}
           <div className="flex items-center justify-between rounded-2xl bg-zinc-900 border border-emerald-500/25 px-4 py-3">

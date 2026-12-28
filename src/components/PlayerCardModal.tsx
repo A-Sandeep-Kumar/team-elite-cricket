@@ -1,7 +1,15 @@
 import { useState } from 'react';
-import { Award, Crown, Download, Pencil, Share2, Shield, Sparkles, Trophy, X } from 'lucide-react';
+import {
+  Crown,
+  Download,
+  Lock,
+  Pencil,
+  Share2,
+  X,
+} from 'lucide-react';
 import type { Match, Player } from '../types';
 import { computeCareerStats } from '../engine/scoringEngine';
+import { computePlayerStreak } from '../engine/analytics';
 import { shareToWhatsApp } from '../utils/share';
 import { downloadPlayerCardPng } from '../utils/playerCardPoster';
 import { EditPlayerModal } from './EditPlayerModal';
@@ -12,6 +20,7 @@ interface PlayerCardModalProps {
   player: Player;
   matches: Match[];
   onClose: () => void;
+  onRequestEdit?: () => void;
   onUpdatePlayer?: (player: Player) => void;
 }
 
@@ -23,12 +32,13 @@ export function PlayerCardModal({
   player,
   matches,
   onClose,
+  onRequestEdit,
   onUpdatePlayer,
 }: PlayerCardModalProps) {
   const [editing, setEditing] = useState(false);
   const stats = computeCareerStats(player.id, matches);
+  const streak = computePlayerStreak(player.id, matches);
 
-  // Futuristic OVR rating blending traditional gully impact
   const batScore = clamp(45 + stats.runs * 0.9 + stats.fours * 2 + stats.sixes * 4 + (stats.strikeRate > 120 ? 10 : 0));
   const bowlScore = clamp(42 + stats.wickets * 10 + (stats.legalBallsBowled > 0 && stats.economy < 7 ? 12 : 0));
   const powerScore = clamp(40 + stats.sixes * 8 + stats.fours * 3);
@@ -42,7 +52,14 @@ export function PlayerCardModal({
       : (batScore + bowlScore + powerScore + clutchScore + consScore + winScore) / 6
   );
 
-  // Earned gully badges
+  // Card tier styling
+  const tier =
+    overall >= 82
+      ? { label: 'ICON', color: '#facc15', gradient: 'from-amber-400 via-yellow-200 to-amber-500' }
+      : overall >= 72
+      ? { label: 'ELITE', color: '#38bdf8', gradient: 'from-sky-400 via-cyan-200 to-amber-300' }
+      : { label: 'PRO', color: '#34d399', gradient: 'from-emerald-400 via-teal-200 to-amber-300' };
+
   const badges: Array<{ label: string; tone: string }> = [];
   if (stats.sixes >= 3) badges.push({ label: 'Six Machine', tone: 'text-emerald-300 border-emerald-400/40 bg-emerald-500/15' });
   if (stats.wickets >= 2) badges.push({ label: 'Wicket Hunter', tone: 'text-sky-300 border-sky-400/40 bg-sky-500/15' });
@@ -50,22 +67,31 @@ export function PlayerCardModal({
   if (stats.commonMatches >= 1) badges.push({ label: 'Common Legend', tone: 'text-purple-300 border-purple-400/40 bg-purple-500/15' });
   if (stats.catches >= 1) badges.push({ label: 'Safe Hands', tone: 'text-rose-300 border-rose-400/40 bg-rose-500/15' });
   if (stats.ducks >= 1) badges.push({ label: 'Duck Survivor', tone: 'text-zinc-300 border-zinc-500/40 bg-zinc-500/15' });
+  if (streak.isOnFire) badges.push({ label: 'Hot Streak', tone: 'text-orange-300 border-orange-400/40 bg-orange-500/15' });
   if (badges.length === 0) {
     badges.push({ label: 'Rising Star', tone: 'text-amber-300 border-amber-400/40 bg-amber-400/15' });
   }
 
   const bars = [
-    { label: 'BAT', value: batScore },
-    { label: 'BOWL', value: bowlScore },
-    { label: 'PWR', value: powerScore },
-    { label: 'CLUTCH', value: clutchScore },
-    { label: 'CONS', value: consScore },
-    { label: 'WIN', value: winScore },
+    { label: 'BAT', value: batScore, barCls: 'from-amber-500 to-yellow-300' },
+    { label: 'BOWL', value: bowlScore, barCls: 'from-sky-500 to-cyan-300' },
+    { label: 'PWR', value: powerScore, barCls: 'from-emerald-500 to-lime-300' },
+    { label: 'CLUTCH', value: clutchScore, barCls: 'from-orange-500 to-amber-300' },
+    { label: 'CONS', value: consScore, barCls: 'from-violet-500 to-fuchsia-300' },
+    { label: 'WIN', value: winScore, barCls: 'from-amber-400 to-emerald-300' },
   ];
+
+  const handleEditClick = () => {
+    if (onRequestEdit) {
+      onRequestEdit();
+      return;
+    }
+    setEditing(true);
+  };
 
   const handleShareCard = () => {
     const text = [
-      `👑 *TEAM ELITE — PLAYER CARD*`,
+      `👑 *TEAM ELITE — ${tier.label} PLAYER CARD*`,
       `*${player.name}* ${player.jerseyNumber ? `#${player.jerseyNumber}` : ''}`,
       `Overall Rating: *${overall} OVR* (${player.role.toUpperCase()})`,
       ``,
@@ -74,94 +100,168 @@ export function PlayerCardModal({
       `🏆 ${stats.matchesPlayed} Matches | ${stats.winPct}% Win | MVP ${stats.mvpPoints}`,
       `Badges: ${badges.map((b) => b.label).join(', ')}`,
       ``,
-      `— Team Elite, Vuyyuru`,
+      `Built with pride by Sunny • Team Elite Vuyyuru`,
     ].join('\n');
     shareToWhatsApp(text);
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
-      <div className="player-card-dark w-full max-w-sm rounded-[28px] bg-gradient-to-br from-[#181612] via-[#111113] to-[#261d09] border-2 border-amber-400/60 shadow-2xl shadow-amber-500/20 overflow-hidden">
-        {/* Card Header */}
-        <div className="relative p-5 pb-4">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-1.5">
-                <Crown className="w-4 h-4 text-amber-400" />
-                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">
-                  Team Elite • Vuyyuru
+    <div
+      className="fixed inset-0 z-50 bg-black/82 backdrop-blur-md flex items-center justify-center p-3 sm:p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="holo-card holo-grid w-full max-w-sm max-h-[90vh] overflow-y-auto rounded-[28px] border border-amber-400/55"
+        style={{
+          background:
+            'linear-gradient(145deg, #0b0d14 0%, #12101a 42%, #1d1508 100%)',
+        }}
+      >
+        {/* Holographic animated shimmer sweep */}
+        <div className="holo-shimmer" />
+
+        {/* Subtle neon corner HUD accents */}
+        <span className="pointer-events-none absolute top-3 left-3 w-5 h-5 border-t-2 border-l-2 border-amber-400/70 rounded-tl-lg" />
+        <span className="pointer-events-none absolute top-3 right-3 w-5 h-5 border-t-2 border-r-2 border-sky-400/70 rounded-tr-lg" />
+        <span className="pointer-events-none absolute bottom-3 left-3 w-5 h-5 border-b-2 border-l-2 border-sky-400/50 rounded-bl-lg" />
+        <span className="pointer-events-none absolute bottom-3 right-3 w-5 h-5 border-b-2 border-r-2 border-amber-400/70 rounded-br-lg" />
+
+        <div className="relative z-10 p-5 space-y-4">
+          {/* Top Bar */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <Crown className="w-3.5 h-3.5 text-amber-400" />
+              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-amber-400">
+                Team Elite • {tier.label}
+              </span>
+              {player.profilePin && (
+                <span title="PIN Protected Profile" className="text-emerald-400">
+                  <Lock className="w-3 h-3" />
                 </span>
-              </div>
-              <div className="flex items-baseline gap-2 mt-1">
-                <span className="text-5xl font-black text-amber-400 tabular-nums leading-none">
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(onRequestEdit || onUpdatePlayer) && (
+                <button
+                  type="button"
+                  onClick={handleEditClick}
+                  title="Edit profile & photo"
+                  className="p-1.5 rounded-xl bg-zinc-900/90 border border-zinc-700 text-amber-400 hover:border-amber-400 transition active:scale-95"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-xl bg-zinc-900/90 border border-zinc-700 text-zinc-200 hover:text-white transition active:scale-95"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* Hero Identity Row (Forced high-contrast crisp white/gold in BOTH themes) */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline gap-2">
+                <span
+                  className={`text-6xl font-black tabular-nums leading-none bg-gradient-to-br ${tier.gradient} bg-clip-text text-transparent`}
+                >
                   {overall}
                 </span>
-                <span className="text-[11px] font-black uppercase tracking-widest text-zinc-400">
+                <span className="text-[10px] font-black uppercase tracking-[0.18em] text-zinc-400">
                   OVR
                 </span>
               </div>
-              <span className="inline-block mt-1.5 px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/40 text-[10px] font-black uppercase text-amber-300">
-                {player.role}
-              </span>
+              <h2
+                className="royal-title text-2xl font-black leading-tight mt-2 truncate"
+                style={{ color: '#ffffff' }}
+              >
+                {player.name}
+              </h2>
+              <div className="flex items-center gap-2 mt-1 flex-wrap">
+                {player.nickname && (
+                  <span
+                    className="text-xs font-semibold italic"
+                    style={{ color: '#fde047' }}
+                  >
+                    "{player.nickname}"
+                  </span>
+                )}
+                <span className="px-2 py-0.5 rounded-md bg-amber-400/15 border border-amber-400/40 text-[9px] font-black uppercase tracking-wider text-amber-300">
+                  {player.role}
+                </span>
+              </div>
             </div>
 
-            <div className="flex flex-col items-end gap-2">
-              <div className="flex items-center gap-1.5">
-                {onUpdatePlayer && (
-                  <button
-                    type="button"
-                    onClick={() => setEditing(true)}
-                    title="Edit player profile & photo"
-                    className="p-1.5 rounded-xl bg-zinc-900/90 border border-zinc-700 text-amber-400"
-                  >
-                    <Pencil className="w-4 h-4" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="p-1.5 rounded-xl bg-zinc-900/90 border border-zinc-700 text-zinc-300"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="relative">
+            {/* Futuristic Photo Ring */}
+            <div className="relative shrink-0">
+              <div className="w-20 h-20 rounded-2xl p-[2px] bg-gradient-to-br from-amber-300 via-sky-400 to-amber-500 shadow-lg shadow-amber-500/20">
                 <img
                   src={player.photoUrl || '/logo.jpeg'}
                   alt={player.name}
-                  className="w-16 h-16 rounded-full ring-2 ring-amber-400 shadow-lg object-cover"
+                  className="w-full h-full rounded-[14px] object-cover bg-zinc-950"
                 />
-                {player.jerseyNumber !== undefined && (
-                  <span className="absolute -bottom-1 -right-1 px-1.5 py-0.5 rounded-md bg-amber-400 text-zinc-950 text-[10px] font-black shadow">
-                    #{player.jerseyNumber}
-                  </span>
-                )}
               </div>
+              {player.jerseyNumber !== undefined && (
+                <span
+                  className="absolute -bottom-2 -right-1 px-2 py-0.5 rounded-lg text-[11px] font-black shadow-md border border-zinc-950"
+                  style={{ backgroundColor: '#facc15', color: '#09090b' }}
+                >
+                  #{player.jerseyNumber}
+                </span>
+              )}
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-amber-400/20">
-            <h2 className="royal-title text-2xl font-black text-white leading-tight">
-              {player.name}
-            </h2>
-            {player.nickname && (
-              <p className="text-xs font-semibold text-amber-300/90">"{player.nickname}"</p>
-            )}
+          {/* Key Totals Glass Strip */}
+          <div className="grid grid-cols-4 gap-1.5">
+            {[
+              { label: 'M', val: stats.matchesPlayed },
+              { label: 'RUNS', val: stats.runs },
+              { label: 'WKTS', val: stats.wickets },
+              { label: 'MVP', val: stats.mvpPoints },
+            ].map((item) => (
+              <div
+                key={item.label}
+                className="rounded-xl py-2 px-1 text-center border border-white/10"
+                style={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
+              >
+                <div
+                  className="text-base font-black tabular-nums"
+                  style={{ color: '#ffffff' }}
+                >
+                  {item.val}
+                </div>
+                <div
+                  className="text-[9px] font-black uppercase tracking-wider"
+                  style={{ color: '#facc15' }}
+                >
+                  {item.label}
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
 
-        {/* Stat Bars */}
-        <div className="px-5 pb-4 space-y-2">
-          <div className="grid grid-cols-2 gap-x-4 gap-y-2">
+          {/* Animated Futuristic Stat Bars */}
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 pt-0.5">
             {bars.map((bar) => (
               <div key={bar.label} className="space-y-1">
-                <div className="flex items-center justify-between text-[11px] font-black">
-                  <span className="text-zinc-400">{bar.label}</span>
-                  <span className="text-amber-300 tabular-nums">{bar.value}</span>
+                <div className="flex items-center justify-between text-[10px] font-black">
+                  <span style={{ color: '#cbd5e1' }}>{bar.label}</span>
+                  <span className="tabular-nums" style={{ color: '#fde047' }}>
+                    {bar.value}
+                  </span>
                 </div>
-                <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-1.5 rounded-full overflow-hidden"
+                  style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}
+                >
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300"
+                    className={`stat-bar-anim h-full rounded-full bg-gradient-to-r ${bar.barCls}`}
                     style={{ width: `${bar.value}%` }}
                   />
                 </div>
@@ -169,48 +269,56 @@ export function PlayerCardModal({
             ))}
           </div>
 
-          {/* Key Totals */}
-          <div className="grid grid-cols-4 gap-1.5 pt-3">
-            {[
-              { label: 'M', val: stats.matchesPlayed, icon: Shield },
-              { label: 'R', val: stats.runs, icon: Trophy },
-              { label: 'W', val: stats.wickets, icon: Sparkles },
-              { label: 'MVP', val: stats.mvpPoints, icon: Award },
-            ].map((item) => (
-              <div
-                key={item.label}
-                className="rounded-xl bg-black/40 border border-amber-400/20 py-2 text-center"
-              >
-                <div className="text-sm font-black text-white tabular-nums">{item.val}</div>
-                <div className="text-[9px] font-bold uppercase text-amber-400">{item.label}</div>
+          {/* Form Chips */}
+          {streak.recentForm.length > 0 && (
+            <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-white/10" style={{ backgroundColor: 'rgba(255,255,255,0.04)' }}>
+              <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                Recent Form {streak.isOnFire ? '🔥' : ''}
+              </span>
+              <div className="flex items-center gap-1">
+                {streak.recentForm.map((f, i) => (
+                  <span
+                    key={i}
+                    className={`w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center ${
+                      f === 'W'
+                        ? 'bg-emerald-500/25 text-emerald-300'
+                        : f === 'L'
+                        ? 'bg-red-500/25 text-red-300'
+                        : f === 'C'
+                        ? 'bg-amber-400/25 text-amber-300'
+                        : 'bg-white/10 text-zinc-300'
+                    }`}
+                  >
+                    {f}
+                  </span>
+                ))}
               </div>
-            ))}
-          </div>
+            </div>
+          )}
 
           {/* Badges */}
-          <div className="flex flex-wrap gap-1.5 pt-2">
+          <div className="flex flex-wrap gap-1.5">
             {badges.map((b) => (
               <span
                 key={b.label}
-                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${b.tone}`}
+                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${b.tone}`}
               >
                 {b.label}
               </span>
             ))}
           </div>
 
-          {/* Wagon Wheel (if shot directions recorded) */}
+          {/* Wagon Wheel & Bowling Radar */}
           <WagonWheel matches={matches} playerId={player.id} title="Shot Wagon Wheel" />
-
-          {/* Bowling Radar Heatmap (if player has bowled) */}
           <BowlingRadar matches={matches} playerId={player.id} />
 
-          {/* Download + Share */}
-          <div className="grid grid-cols-2 gap-2 mt-3">
+          {/* Action Buttons */}
+          <div className="grid grid-cols-2 gap-2 pt-1">
             <button
               type="button"
               onClick={() => void downloadPlayerCardPng(player, matches)}
-              className="py-3 rounded-2xl bg-zinc-900 border border-amber-400/50 text-amber-400 font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+              className="py-3 rounded-2xl border border-amber-400/50 text-amber-300 font-black text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+              style={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
             >
               <Download className="w-4 h-4" />
               Save Card PNG
@@ -218,7 +326,8 @@ export function PlayerCardModal({
             <button
               type="button"
               onClick={handleShareCard}
-              className="py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 text-zinc-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg active:scale-[0.98] transition"
+              className="py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg active:scale-[0.98] transition"
+              style={{ color: '#09090b' }}
             >
               <Share2 className="w-4 h-4" />
               Share Card

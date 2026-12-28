@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Camera, Trash2, X } from 'lucide-react';
+import { Camera, Lock, Trash2, X } from 'lucide-react';
 import type { Player, PlayerRole } from '../types';
 import { compressAvatarFile } from '../utils/image';
 
@@ -17,6 +17,7 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
   );
   const [role, setRole] = useState<PlayerRole>(player.role);
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(player.photoUrl);
+  const [profilePin, setProfilePin] = useState(player.profilePin || '');
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
 
@@ -41,6 +42,11 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
       setError('Player name cannot be empty.');
       return;
     }
+    const cleanPin = profilePin.replace(/\D/g, '').slice(0, 4);
+    if (cleanPin.length > 0 && cleanPin.length < 4) {
+      setError('Personal PIN must be exactly 4 digits (or leave blank).');
+      return;
+    }
     onSave({
       ...player,
       name: cleanName,
@@ -48,6 +54,7 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
       jerseyNumber: jersey.trim() ? Number(jersey) : undefined,
       role,
       photoUrl,
+      profilePin: cleanPin || undefined,
     });
     onClose();
   };
@@ -153,6 +160,25 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="rounded-xl bg-zinc-900 border border-emerald-500/25 p-3 space-y-1.5">
+            <label className="text-[10px] font-black uppercase text-emerald-400 flex items-center gap-1">
+              <Lock className="w-3 h-3" />
+              Personal 4-Digit Profile PIN (Recommended)
+            </label>
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={4}
+              value={profilePin}
+              onChange={(e) => setProfilePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              placeholder="Set 4-digit PIN to protect your profile"
+              className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-white tracking-widest focus:outline-none focus:border-emerald-400"
+            />
+            <p className="text-[10px] text-zinc-400">
+              Only someone with this PIN (or the Scorer Admin PIN) can edit or delete your profile.
+            </p>
           </div>
         </div>
 

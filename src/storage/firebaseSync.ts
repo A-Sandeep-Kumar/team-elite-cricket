@@ -2,6 +2,7 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   doc,
   getFirestore,
+  increment,
   onSnapshot,
   setDoc,
   type Firestore,
@@ -167,6 +168,44 @@ export function subscribeClubDatabase(
     },
     (err) => {
       onError?.(err.message);
+    }
+  );
+}
+
+/**
+ * Increment and subscribe to the live Team Elite visitor counter.
+ * Counted once per browser session so refreshes don't artificially inflate it.
+ */
+export async function recordAppVisit(): Promise<void> {
+  const fs = getFirestoreInstance();
+  if (!fs) return;
+  try {
+    if (sessionStorage.getItem('team_elite_visit_recorded') === '1') return;
+    sessionStorage.setItem('team_elite_visit_recorded', '1');
+    await setDoc(
+      doc(fs, 'club_data', 'app_stats'),
+      { totalVisits: increment(1), lastVisitAt: new Date().toISOString() },
+      { merge: true }
+    );
+  } catch {
+    // Offline-safe no-op
+  }
+}
+
+export function subscribeVisitorCount(onCount: (count: number) => void): Unsubscribe | null {
+  const fs = getFirestoreInstance();
+  if (!fs) return null;
+  return onSnapshot(
+    doc(fs, 'club_data', 'app_stats'),
+    (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data() as { totalVisits?: number };
+      if (typeof data.totalVisits === 'number') {
+        onCount(data.totalVisits);
+      }
+    },
+    () => {
+      // Offline-safe no-op
     }
   );
 }

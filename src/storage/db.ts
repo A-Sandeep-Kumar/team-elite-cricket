@@ -3,6 +3,20 @@ import { BUILT_IN_RULES, createInitialDatabase } from '../engine/defaults';
 
 const STORAGE_KEY = 'team_elite_vuyyuru_db_v1';
 const FIREBASE_CONFIG_KEY = 'team_elite_firebase_config_v1';
+const DEVICE_ID_KEY = 'team_elite_device_id_v1';
+
+/** Persistent anonymous device ID so creators own profiles they create on their phone */
+export function getOrCreateDeviceId(): string {
+  try {
+    const existing = localStorage.getItem(DEVICE_ID_KEY);
+    if (existing) return existing;
+    const created = `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 9)}`;
+    localStorage.setItem(DEVICE_ID_KEY, created);
+    return created;
+  } catch {
+    return `dev_${Date.now().toString(36)}`;
+  }
+}
 
 export interface FirebaseConfig {
   apiKey: string;

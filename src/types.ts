@@ -7,6 +7,12 @@ export interface Player {
   jerseyNumber?: number;
   role: PlayerRole;
   photoUrl?: string; // Compressed square JPEG data URL (₹0 Firestore-safe)
+  /** Optional 4-digit personal PIN so only the player (or Admin PIN) can edit/delete */
+  profilePin?: string;
+  /** Verified Google Sign-In UID that owns this profile */
+  ownerUid?: string;
+  /** Device client ID that originally created this player */
+  createdByClientId?: string;
   createdAt: string;
   isGuest?: boolean;
 }
