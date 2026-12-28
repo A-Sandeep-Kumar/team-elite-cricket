@@ -384,4 +384,133 @@ describe('Team Elite Gully Scoring Engine', () => {
     expect(afterOver.nonStrikerId).toBe('p2');
     expect(afterOver.needsNewBowler).toBe(true);
   });
+
+  it('does NOT count Retired Out as a legal ball so the next batter faces the remaining ball', () => {
+    let m = makeBaseMatch({ oversLimit: 2 });
+    // Bowl 5 legal balls (0.5)
+    for (let i = 0; i < 5; i++) {
+      m = appendBallEvent(m, {
+        strikerId: 'sunny',
+        nonStrikerId: 'p2',
+        bowlerId: 'p3',
+        batRuns: i === 4 ? 6 : 0,
+        extraType: 'none',
+        extraRuns: 0,
+        isLegal: true,
+      });
+    }
+    expect(computeInningsState(m, 1).oversText).toBe('0.5');
+
+    // Batter retires out (isLegal: false) -> over MUST stay at 0.5!
+    m = appendBallEvent(m, {
+      strikerId: 'sunny',
+      nonStrikerId: 'p2',
+      bowlerId: 'p3',
+      batRuns: 0,
+      extraType: 'none',
+      extraRuns: 0,
+      isLegal: false,
+      wicket: { type: 'retired_out', outPlayerId: 'sunny' },
+    });
+
+    const afterRetire = computeInningsState(m, 1);
+    expect(afterRetire.oversText).toBe('0.5');
+    expect(afterRetire.wickets).toBe(1);
+    expect(afterRetire.needsNewBatter).toBe(true);
+    expect(afterRetire.needsNewBowler).toBe(false);
+    expect(afterRetire.batters['sunny'].balls).toBe(5); // Did not add a fake ball faced
+    expect(afterRetire.bowlers['p3'].wickets).toBe(0); // Not credited to bowler
+
+    // New batter (joker) faces the 6th ball -> completes over 1.0
+    m = appendBallEvent(m, {
+      strikerId: 'joker',
+      nonStrikerId: 'p2',
+      bowlerId: 'p3',
+      batRuns: 2,
+      extraType: 'none',
+      extraRuns: 0,
+      isLegal: true,
+    });
+    const afterFinalBall = computeInningsState(m, 1);
+    expect(afterFinalBall.oversText).toBe('1.0');
+    expect(afterFinalBall.runs).toBe(8);
+    expect(afterFinalBall.needsNewBowler).toBe(true);
+  });
+
+  it('places new batter correctly after mid-over catch, last-ball catch, and non-striker run out', () => {
+    // Case A: Mid-over catch (0.4) -> new batter enters as STRIKER
+    let mA = makeBaseMatch({ oversLimit: 2 });
+    for (let i = 0; i < 3; i++) {
+      mA = appendBallEvent(mA, {
+        strikerId: 'sunny',
+        nonStrikerId: 'p2',
+        bowlerId: 'p3',
+        batRuns: 0,
+        extraType: 'none',
+        extraRuns: 0,
+        isLegal: true,
+      });
+    }
+    mA = appendBallEvent(mA, {
+      strikerId: 'sunny',
+      nonStrikerId: 'p2',
+      bowlerId: 'p3',
+      batRuns: 0,
+      extraType: 'none',
+      extraRuns: 0,
+      isLegal: true,
+      wicket: { type: 'caught', outPlayerId: 'sunny', fielderId: 'p4' },
+    });
+    mA.innings[0]!.pendingNewBatterId = 'joker';
+    const sA = computeInningsState(mA, 1);
+    expect(sA.oversText).toBe('0.4');
+    expect(sA.strikerId).toBe('joker');
+    expect(sA.nonStrikerId).toBe('p2');
+
+    // Case B: Last-ball catch (0.6 -> 1.0) -> waiting batter (p2) faces next over, new batter (joker) is NON-STRIKER
+    let mB = makeBaseMatch({ oversLimit: 2 });
+    for (let i = 0; i < 5; i++) {
+      mB = appendBallEvent(mB, {
+        strikerId: 'sunny',
+        nonStrikerId: 'p2',
+        bowlerId: 'p3',
+        batRuns: 0,
+        extraType: 'none',
+        extraRuns: 0,
+        isLegal: true,
+      });
+    }
+    mB = appendBallEvent(mB, {
+      strikerId: 'sunny',
+      nonStrikerId: 'p2',
+      bowlerId: 'p3',
+      batRuns: 0,
+      extraType: 'none',
+      extraRuns: 0,
+      isLegal: true,
+      wicket: { type: 'caught', outPlayerId: 'sunny', fielderId: 'p4' },
+    });
+    mB.innings[0]!.pendingNewBatterId = 'joker';
+    const sB = computeInningsState(mB, 1);
+    expect(sB.oversText).toBe('1.0');
+    expect(sB.strikerId).toBe('p2');
+    expect(sB.nonStrikerId).toBe('joker');
+
+    // Case C: Non-striker (p2) run out mid-over -> striker (sunny) stays on strike, new batter (joker) is NON-STRIKER
+    let mC = makeBaseMatch({ oversLimit: 2 });
+    mC = appendBallEvent(mC, {
+      strikerId: 'sunny',
+      nonStrikerId: 'p2',
+      bowlerId: 'p3',
+      batRuns: 0,
+      extraType: 'none',
+      extraRuns: 0,
+      isLegal: true,
+      wicket: { type: 'run_out', outPlayerId: 'p2', fielderId: 'p4' },
+    });
+    mC.innings[0]!.pendingNewBatterId = 'joker';
+    const sC = computeInningsState(mC, 1);
+    expect(sC.strikerId).toBe('sunny');
+    expect(sC.nonStrikerId).toBe('joker');
+  });
 });

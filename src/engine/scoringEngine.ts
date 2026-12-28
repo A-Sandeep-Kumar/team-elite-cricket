@@ -216,8 +216,8 @@ export function computeInningsState(
       bowler.sixesConceded += 1;
     }
 
-    // Balls faced: legal balls and no-balls count for batter; wides do not
-    if (event.extraType !== 'wide') {
+    // Balls faced: legal balls and no-balls count for batter; wides & retired-out do not
+    if (event.extraType !== 'wide' && event.wicket?.type !== 'retired_out') {
       batter.balls += 1;
       if (event.batRuns === 0 && !event.wicket) {
         batter.dots += 1;

@@ -48,7 +48,7 @@ const WICKET_OPTIONS: Array<{ type: WicketType; label: string; needsFielder?: bo
   { type: 'stumped', label: 'Stumped', needsFielder: true },
   { type: 'wall_out', label: 'Wall Out' },
   { type: 'hit_wicket', label: 'Hit Wicket' },
-  { type: 'retired_out', label: 'Retired Out' },
+  { type: 'retired_out', label: 'Retired Out / Hurt (0 ball)' },
 ];
 
 function ballBadge(ev: BallEvent): { text: string; cls: string } {
@@ -253,7 +253,9 @@ export function LiveScorerView({
 
   const handleConfirmWicket = () => {
     if (!outPlayerId) return;
-    recordBall(0, 'none', 0, true, {
+    // Retired Out / Hurt happens between deliveries (does NOT consume a legal ball!)
+    const countsAsLegalBall = wicketType !== 'retired_out';
+    recordBall(0, 'none', 0, countsAsLegalBall, {
       type: wicketType,
       outPlayerId,
       fielderId: fielderId || undefined,
