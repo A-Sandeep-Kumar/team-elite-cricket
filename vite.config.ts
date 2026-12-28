@@ -42,5 +42,16 @@ export default defineConfig({
   server: {
     port: 5173,
     host: true
-  }
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ['react', 'react-dom'],
+          firebase: ['firebase/app', 'firebase/firestore', 'firebase/auth'],
+          icons: ['lucide-react', 'qrcode.react'],
+        },
+      },
+    },
+  },
 });
