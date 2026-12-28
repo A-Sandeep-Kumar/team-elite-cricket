@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Camera, Lock, Trash2, X } from 'lucide-react';
+import { Camera, CheckCircle2, Eye, EyeOff, Lock, Trash2, X } from 'lucide-react';
 import type { Player, PlayerRole } from '../types';
 import { compressAvatarFile } from '../utils/image';
 import { hashPin, isHashedPin } from '../utils/hash';
@@ -23,6 +23,8 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
   );
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [showPin, setShowPin] = useState(false);
+  const [pinSavedMsg, setPinSavedMsg] = useState('');
 
   const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -172,21 +174,49 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
           </div>
 
           <div className="rounded-xl bg-zinc-900 border border-emerald-500/25 p-3 space-y-1.5">
-            <label className="text-[10px] font-black uppercase text-emerald-400 flex items-center gap-1">
-              <Lock className="w-3 h-3" />
-              Personal 4-Digit Profile PIN (Recommended)
-            </label>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={profilePin}
-              onChange={(e) => setProfilePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="Set 4-digit PIN to protect your profile"
-              className="w-full rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-white tracking-widest focus:outline-none focus:border-emerald-400"
-            />
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[10px] font-black uppercase text-emerald-400 flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                Personal 4-Digit Profile PIN
+              </label>
+              {player.profilePin && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                  <CheckCircle2 className="w-3 h-3" />
+                  PIN Set
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5 rounded-lg bg-zinc-950 border border-zinc-800 px-3 py-1.5 focus-within:border-emerald-400">
+              <input
+                type={showPin ? 'text' : 'password'}
+                inputMode="numeric"
+                maxLength={4}
+                value={profilePin}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '').slice(0, 4);
+                  setProfilePin(val);
+                  setPinSavedMsg(val.length === 4 ? '4 digits ready — tap Save below!' : '');
+                }}
+                placeholder={player.profilePin ? 'Enter new 4-digit PIN to change' : 'Set 4-digit PIN to protect profile'}
+                className="flex-1 bg-transparent text-xs text-white tracking-widest focus:outline-none py-0.5"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPin((s) => !s)}
+                aria-label={showPin ? 'Hide PIN' : 'Show PIN'}
+                className="p-1 text-zinc-400 hover:text-amber-400"
+              >
+                {showPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            {pinSavedMsg && (
+              <p className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" />
+                {pinSavedMsg}
+              </p>
+            )}
             <p className="text-[10px] text-zinc-400">
-              Only someone with this PIN (or the Scorer Admin PIN) can edit or delete your profile.
+              Stored encrypted (SHA-256). Only someone with this PIN (or Club Admin) can edit or delete your profile.
             </p>
           </div>
         </div>

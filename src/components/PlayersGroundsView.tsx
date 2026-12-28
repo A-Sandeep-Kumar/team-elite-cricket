@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import {
   BadgeCheck,
+  CheckCircle2,
   CreditCard,
+  Eye,
+  EyeOff,
   Lock,
   LogIn,
   MapPin,
@@ -58,6 +61,7 @@ export function PlayersGroundsView({
   const [nickname, setNickname] = useState('');
   const [jersey, setJersey] = useState('');
   const [newProfilePin, setNewProfilePin] = useState('');
+  const [showNewPin, setShowNewPin] = useState(false);
   const [role, setRole] = useState<PlayerRole>('all-rounder');
 
   const requestPlayerAction = (player: Player, action: 'edit' | 'delete') => {
@@ -99,7 +103,12 @@ export function PlayersGroundsView({
     setNickname('');
     setJersey('');
     setNewProfilePin('');
-    setGuardNotice('');
+    setShowNewPin(false);
+    setGuardNotice(
+      hashedPin
+        ? `✓ ${name.trim()} added with encrypted 4-digit PIN!`
+        : `✓ ${name.trim()} added to Team Elite squad!`
+    );
   };
 
   const handleAddGround = () => {
@@ -215,15 +224,31 @@ export function PlayersGroundsView({
                 </button>
               ))}
             </div>
-            <input
-              type="password"
-              inputMode="numeric"
-              maxLength={4}
-              value={newProfilePin}
-              onChange={(e) => setNewProfilePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              placeholder="Optional 4-digit personal PIN (protects edit/delete)"
-              className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-white tracking-wider"
-            />
+            <div className="flex items-center gap-1.5 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-1.5 focus-within:border-amber-400">
+              <input
+                type={showNewPin ? 'text' : 'password'}
+                inputMode="numeric"
+                maxLength={4}
+                value={newProfilePin}
+                onChange={(e) => setNewProfilePin(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                placeholder="Optional 4-digit personal PIN"
+                className="flex-1 bg-transparent text-xs text-white tracking-wider focus:outline-none py-0.5"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPin((s) => !s)}
+                aria-label={showNewPin ? 'Hide PIN' : 'Show PIN'}
+                className="p-1 text-zinc-400 hover:text-amber-400"
+              >
+                {showNewPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            {newProfilePin.length === 4 && (
+              <p className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                <CheckCircle2 className="w-3 h-3" />
+                4-digit PIN ready — will be encrypted on save!
+              </p>
+            )}
             <button
               type="button"
               onClick={() => void handleAddPlayer()}

@@ -8,6 +8,8 @@ import {
   Crown,
   Database,
   Download,
+  Eye,
+  EyeOff,
   Lock,
   LogIn,
   LogOut,
@@ -66,6 +68,7 @@ export function SettingsModal({
   const [pinInput, setPinInput] = useState(
     db.scorerPin && !isHashedPin(db.scorerPin) ? db.scorerPin : ''
   );
+  const [showScorerPin, setShowScorerPin] = useState(false);
   const [fxEnabled, setFxEnabled] = useState(
     () => localStorage.getItem('team_elite_fx_v1') !== 'off'
   );
@@ -365,37 +368,54 @@ export function SettingsModal({
                 <Lock className="w-4 h-4 text-amber-400" />
                 Scorer Lock & Celebrations
               </h3>
-              <button
-                type="button"
-                onClick={handleToggleFx}
-                className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
-                  fxEnabled
-                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-zinc-950 text-zinc-500 border border-zinc-800'
-                }`}
-              >
-                FX {fxEnabled ? 'ON' : 'OFF'}
-              </button>
+              <div className="flex items-center gap-1.5">
+                {db.scorerPin && (
+                  <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase">
+                    <CheckCircle2 className="w-3 h-3" /> PIN ON
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={handleToggleFx}
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase ${
+                    fxEnabled
+                      ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                      : 'bg-zinc-950 text-zinc-500 border border-zinc-800'
+                  }`}
+                >
+                  FX {fxEnabled ? 'ON' : 'OFF'}
+                </button>
+              </div>
             </div>
             <p className="text-xs text-zinc-400">
               Optional 4-digit PIN keeps teammates/neighbours in view-only mode while only the scorer edits scores.
             </p>
             <div className="flex gap-2">
-              <input
-                type="password"
-                inputMode="numeric"
-                maxLength={4}
-                value={pinInput}
-                onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                placeholder="4-digit PIN (blank = off)"
-                className="flex-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-white tracking-widest"
-              />
+              <div className="flex-1 flex items-center gap-1.5 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-1.5 focus-within:border-amber-400">
+                <input
+                  type={showScorerPin ? 'text' : 'password'}
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinInput}
+                  onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder={db.scorerPin ? 'New PIN (blank removes)' : '4-digit PIN'}
+                  className="flex-1 bg-transparent text-xs text-white tracking-widest focus:outline-none py-0.5"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowScorerPin((s) => !s)}
+                  aria-label={showScorerPin ? 'Hide PIN' : 'Show PIN'}
+                  className="p-1 text-zinc-400 hover:text-amber-400"
+                >
+                  {showScorerPin ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               <button
                 type="button"
                 onClick={() => void handleSavePin()}
                 className="px-4 rounded-xl bg-amber-400 text-zinc-950 font-black text-xs"
               >
-                Save
+                {db.scorerPin && pinInput.length === 0 ? 'Remove' : 'Save'}
               </button>
             </div>
           </div>
