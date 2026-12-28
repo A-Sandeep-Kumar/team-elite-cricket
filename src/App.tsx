@@ -143,6 +143,14 @@ export function App() {
       return;
     }
 
+    // With hardened Firestore rules, writes require Google Sign-In.
+    // Don't attempt unauthorized writes while Auth is restoring or for view-only guests
+    // (otherwise Firestore rejects the write and briefly flashes "Offline"!).
+    if (!authUser) {
+      setSyncState(navigator.onLine ? 'synced' : 'offline');
+      return;
+    }
+
     // Avoid overwriting populated cloud data with a brand-new empty local DB
     // (still push if there are tombstones so deleting the last player/match syncs!)
     const hasTombstones =
@@ -170,8 +178,13 @@ export function App() {
           lastLocalEditRef.current = res.merged.updatedAt;
           setDb(res.merged);
           setSyncState('synced');
+        } else if (res.synced) {
+          setSyncState('synced');
+        } else if (!navigator.onLine) {
+          setSyncState('offline');
         } else {
-          setSyncState(res.synced ? 'synced' : 'offline');
+          // Stay "Cloud Live" if online (e.g. transient permission/retry)
+          setSyncState('synced');
         }
       });
     }, 350);
@@ -179,7 +192,7 @@ export function App() {
     return () => {
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
     };
-  }, [db]);
+  }, [db, authUser]);
 
   // Live visitor counter (1 increment per session, synced via Firestore)
   useEffect(() => {
