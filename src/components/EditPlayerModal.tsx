@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Camera, Lock, Trash2, X } from 'lucide-react';
 import type { Player, PlayerRole } from '../types';
 import { compressAvatarFile } from '../utils/image';
+import { hashPin, isHashedPin } from '../utils/hash';
 
 interface EditPlayerModalProps {
   player: Player;
@@ -17,7 +18,9 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
   );
   const [role, setRole] = useState<PlayerRole>(player.role);
   const [photoUrl, setPhotoUrl] = useState<string | undefined>(player.photoUrl);
-  const [profilePin, setProfilePin] = useState(player.profilePin || '');
+  const [profilePin, setProfilePin] = useState(
+    player.profilePin && !isHashedPin(player.profilePin) ? player.profilePin : ''
+  );
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
 
@@ -36,7 +39,7 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const cleanName = name.trim();
     if (!cleanName) {
       setError('Player name cannot be empty.');
@@ -47,6 +50,12 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
       setError('Personal PIN must be exactly 4 digits (or leave blank).');
       return;
     }
+    const nextHashedPin =
+      cleanPin.length === 4
+        ? await hashPin(cleanPin)
+        : isHashedPin(player.profilePin)
+        ? player.profilePin
+        : undefined;
     onSave({
       ...player,
       name: cleanName,
@@ -54,7 +63,7 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
       jerseyNumber: jersey.trim() ? Number(jersey) : undefined,
       role,
       photoUrl,
-      profilePin: cleanPin || undefined,
+      profilePin: nextHashedPin,
     });
     onClose();
   };
@@ -184,7 +193,7 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
 
         <button
           type="button"
-          onClick={handleSave}
+          onClick={() => void handleSave()}
           className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-300 text-zinc-950 font-black text-sm shadow-lg active:scale-[0.98] transition"
         >
           Save Profile Changes

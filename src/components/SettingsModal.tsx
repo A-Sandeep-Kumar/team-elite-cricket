@@ -33,6 +33,7 @@ import {
   sendLocalNotification,
   setNotificationsMuted,
 } from '../utils/notifications';
+import { hashPin, isHashedPin } from '../utils/hash';
 
 interface SettingsModalProps {
   db: AppDatabase;
@@ -62,7 +63,9 @@ export function SettingsModal({
   const [message, setMessage] = useState('');
   const [demoAdded, setDemoAdded] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [pinInput, setPinInput] = useState(db.scorerPin || '');
+  const [pinInput, setPinInput] = useState(
+    db.scorerPin && !isHashedPin(db.scorerPin) ? db.scorerPin : ''
+  );
   const [fxEnabled, setFxEnabled] = useState(
     () => localStorage.getItem('team_elite_fx_v1') !== 'off'
   );
@@ -104,19 +107,20 @@ export function SettingsModal({
     setMessage(next ? 'Celebrations & haptics turned ON.' : 'Celebrations & haptics muted.');
   };
 
-  const handleSavePin = () => {
+  const handleSavePin = async () => {
     const clean = pinInput.replace(/\D/g, '').slice(0, 4);
     if (clean.length > 0 && clean.length < 4) {
       setMessage('Scorer PIN must be exactly 4 digits (or leave empty to remove).');
       return;
     }
+    const nextPin = clean.length === 4 ? await hashPin(clean) : undefined;
     onReplaceDb({
       ...db,
-      scorerPin: clean || undefined,
+      scorerPin: nextPin,
       updatedAt: new Date().toISOString(),
     });
-    setPinInput(clean);
-    setMessage(clean ? 'Scorer 4-digit PIN Lock enabled!' : 'Scorer PIN Lock removed.');
+    setPinInput('');
+    setMessage(nextPin ? 'Scorer 4-digit PIN Lock enabled (SHA-256 encrypted)!' : 'Scorer PIN Lock removed.');
   };
 
   const handleParseSnippet = (text: string) => {
@@ -388,7 +392,7 @@ export function SettingsModal({
               />
               <button
                 type="button"
-                onClick={handleSavePin}
+                onClick={() => void handleSavePin()}
                 className="px-4 rounded-xl bg-amber-400 text-zinc-950 font-black text-xs"
               >
                 Save

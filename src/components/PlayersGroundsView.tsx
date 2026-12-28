@@ -14,6 +14,7 @@ import {
 import type { AppDatabase, Ground, Player, PlayerRole } from '../types';
 import { generateId } from '../engine/defaults';
 import { getOrCreateDeviceId } from '../storage/db';
+import { hashPin } from '../utils/hash';
 import { canEditOrDeletePlayer, type AuthProfile } from '../storage/firebaseAuth';
 import { PlayerCardModal } from './PlayerCardModal';
 import { EditPlayerModal } from './EditPlayerModal';
@@ -79,16 +80,17 @@ export function PlayersGroundsView({
   const [gNotes, setGNotes] = useState('');
   const [pitchType, setPitchType] = useState<Ground['pitchType']>('mud');
 
-  const handleAddPlayer = () => {
+  const handleAddPlayer = async () => {
     if (!name.trim()) return;
     const cleanPin = newProfilePin.replace(/\D/g, '').slice(0, 4);
+    const hashedPin = cleanPin.length === 4 ? await hashPin(cleanPin) : undefined;
     onAddPlayer({
       id: generateId('pl'),
       name: name.trim(),
       nickname: nickname.trim() || undefined,
       jerseyNumber: jersey ? Number(jersey) : undefined,
       role,
-      profilePin: cleanPin.length === 4 ? cleanPin : undefined,
+      profilePin: hashedPin,
       ownerUid: authUser?.uid,
       createdByClientId: deviceId,
       createdAt: new Date().toISOString(),
@@ -178,7 +180,7 @@ export function PlayersGroundsView({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && handleAddPlayer()}
+              onKeyDown={(e) => e.key === 'Enter' && void handleAddPlayer()}
               placeholder="Player Name (e.g. Sunny)"
               className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
             />
@@ -224,7 +226,7 @@ export function PlayersGroundsView({
             />
             <button
               type="button"
-              onClick={handleAddPlayer}
+              onClick={() => void handleAddPlayer()}
               className="w-full py-2.5 rounded-xl bg-amber-400 text-zinc-950 font-black text-xs flex items-center justify-center gap-1"
             >
               <Plus className="w-4 h-4" />

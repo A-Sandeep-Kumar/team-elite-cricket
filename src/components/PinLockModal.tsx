@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Lock, X } from 'lucide-react';
+import { verifyPin } from '../utils/hash';
 
 interface PinLockModalProps {
   expectedPin: string;
@@ -27,12 +28,16 @@ export function PinLockModal({
     setPin(next);
     setError('');
     if (next.length === 4) {
-      if (next === expectedPin || (secondaryPin && next === secondaryPin)) {
-        onUnlock();
-      } else {
-        setError('Wrong PIN — access denied!');
-        window.setTimeout(() => setPin(''), 350);
-      }
+      void (async () => {
+        const matchPrimary = await verifyPin(next, expectedPin);
+        const matchSecondary = secondaryPin ? await verifyPin(next, secondaryPin) : false;
+        if (matchPrimary || matchSecondary) {
+          onUnlock();
+        } else {
+          setError('Wrong PIN — access denied!');
+          window.setTimeout(() => setPin(''), 350);
+        }
+      })();
     }
   };
 
