@@ -9,6 +9,7 @@ import {
   Share2,
   Sparkles,
   Trophy,
+  Tv,
 } from 'lucide-react';
 import type { BallEvent, Match } from '../types';
 import { computeInningsState } from '../engine/scoringEngine';
@@ -26,6 +27,7 @@ import {
 } from '../utils/share';
 import { downloadMatchPosterPng } from '../utils/poster';
 import { WormChart } from './WormChart';
+import { ManhattanChart } from './ManhattanChart';
 import { WagonWheel } from './WagonWheel';
 import { QrShareModal } from './QrShareModal';
 
@@ -146,6 +148,17 @@ export function LiveSpectatorView({
               Score
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              const url = `${window.location.origin}${window.location.pathname}?overlay=${encodeURIComponent(match.id)}`;
+              window.open(url, '_blank', 'noopener,noreferrer');
+            }}
+            className="p-2 rounded-xl bg-zinc-900 border border-sky-400/40 text-sky-400"
+            title="Open Fullscreen TV Broadcast Overlay"
+          >
+            <Tv className="w-4 h-4" />
+          </button>
           <button
             type="button"
             onClick={() => setShowQr(true)}
@@ -356,6 +369,9 @@ export function LiveSpectatorView({
 
       {/* Momentum Worm Graph */}
       <WormChart match={match} />
+
+      {/* Manhattan Graph (Runs per Over) */}
+      <ManhattanChart match={match} />
 
       {/* Live Fan Prediction Poll */}
       {(() => {

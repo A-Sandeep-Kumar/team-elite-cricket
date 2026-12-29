@@ -31,6 +31,7 @@ import { HomeView } from './components/HomeView';
 import { MatchSetupView } from './components/MatchSetupView';
 import { LiveScorerView } from './components/LiveScorerView';
 import { LiveSpectatorView } from './components/LiveSpectatorView';
+import { BroadcastOverlayView } from './components/BroadcastOverlayView';
 import { StatsView } from './components/StatsView';
 import { PlayersGroundsView } from './components/PlayersGroundsView';
 import { RulesView } from './components/RulesView';
@@ -116,11 +117,15 @@ export function App() {
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
-  // Public spectator URL mode: ?live=<matchId>
-  const publicLiveMatchId = useMemo(() => {
+  // Public spectator URL mode: ?live=<matchId> or ?overlay=<matchId>
+  const { publicLiveMatchId, overlayMatchId } = useMemo(() => {
     const params = new URLSearchParams(window.location.search);
-    return params.get('live');
+    return {
+      publicLiveMatchId: params.get('live'),
+      overlayMatchId: params.get('overlay'),
+    };
   }, []);
+  const watchedMatchId = publicLiveMatchId || overlayMatchId;
 
   const [publicSnapshot, setPublicSnapshot] = useState<{
     match: Match;
@@ -265,22 +270,22 @@ export function App() {
     };
   }, [syncConfigured]);
 
-  // Subscribe to public live match if opened via ?live=<matchId>
+  // Subscribe to public live match if opened via ?live=<matchId> or ?overlay=<matchId>
   useEffect(() => {
-    if (!publicLiveMatchId) return;
-    const localMatch = db.matches.find((m) => m.id === publicLiveMatchId);
+    if (!watchedMatchId) return;
+    const localMatch = db.matches.find((m) => m.id === watchedMatchId);
     if (localMatch) {
       const names: Record<string, string> = {};
       for (const p of db.players) names[p.id] = p.name;
       setPublicSnapshot({ match: localMatch, playerNames: names });
     }
-    const unsub = subscribeLiveMatch(publicLiveMatchId, (data) => {
+    const unsub = subscribeLiveMatch(watchedMatchId, (data) => {
       setPublicSnapshot({ match: data.match, playerNames: data.playerNames });
     });
     return () => {
       unsub?.();
     };
-  }, [publicLiveMatchId, db.matches, db.players]);
+  }, [watchedMatchId, db.matches, db.players]);
 
   const playerName = (id: string) =>
     db.players.find((p) => p.id === id)?.name || 'Player';
@@ -569,6 +574,23 @@ export function App() {
       ),
     }));
   };
+
+  // Dedicated Fullscreen TV / OBS Broadcast Overlay (?overlay=<matchId>)
+  if (overlayMatchId) {
+    if (!publicSnapshot) {
+      return (
+        <div className="min-h-screen bg-zinc-950 text-white flex items-center justify-center p-6">
+          <p className="text-sm font-bold text-amber-400">Connecting to Team Elite TV Broadcast...</p>
+        </div>
+      );
+    }
+    return (
+      <BroadcastOverlayView
+        match={publicSnapshot.match}
+        playerName={(id) => publicSnapshot.playerNames[id] || playerName(id)}
+      />
+    );
+  }
 
   // Dedicated Public Live Spectator Screen when opened via ?live=<matchId>
   if (publicLiveMatchId) {
