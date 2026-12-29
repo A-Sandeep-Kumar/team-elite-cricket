@@ -780,3 +780,100 @@ export function computeGullyFunCounts(
   }
   return { droppedCatches, lostBalls };
 }
+
+export interface AttendanceStats {
+  attended: number;
+  totalMatches: number;
+  attendancePct: number;
+  currentStreak: number;
+}
+
+export function computeAttendanceStats(
+  playerId: string,
+  matches: Match[]
+): AttendanceStats {
+  const ordered = [...matches].sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  if (ordered.length === 0) {
+    return { attended: 0, totalMatches: 0, attendancePct: 0, currentStreak: 0 };
+  }
+
+  let attended = 0;
+  let currentStreak = 0;
+  for (const m of ordered) {
+    const played =
+      m.commonPlayerId === playerId ||
+      m.teamA.playerIds.includes(playerId) ||
+      m.teamB.playerIds.includes(playerId);
+    if (played) {
+      attended += 1;
+      currentStreak += 1;
+    } else {
+      currentStreak = 0;
+    }
+  }
+
+  return {
+    attended,
+    totalMatches: ordered.length,
+    attendancePct: Math.round((attended / ordered.length) * 100),
+    currentStreak,
+  };
+}
+
+export interface MatchHighlightItem {
+  id: string;
+  inningsNumber: 1 | 2;
+  kind: 'six' | 'wicket' | 'moment';
+  label: string;
+  detail: string;
+}
+
+export function computeMatchHighlights(
+  match: Match,
+  playerName: (id: string) => string
+): MatchHighlightItem[] {
+  const items: MatchHighlightItem[] = [];
+  const nums: Array<1 | 2> = match.innings[1] ? [1, 2] : [1];
+
+  for (const num of nums) {
+    const inn = match.innings[num - 1];
+    if (!inn) continue;
+    let legalCount = 0;
+    const bpo = match.rules.ballsPerOver || 6;
+
+    for (const ev of inn.events) {
+      const ovLabel = `${Math.floor(legalCount / bpo)}.${legalCount % bpo}`;
+      if (ev.batRuns === 6) {
+        items.push({
+          id: `hl-6-${ev.id}`,
+          inningsNumber: num,
+          kind: 'six',
+          label: 'SIX!',
+          detail: `${playerName(ev.strikerId)} smashed ${playerName(ev.bowlerId)} (Inn ${num}, ${ovLabel})`,
+        });
+      }
+      if (ev.wicket) {
+        items.push({
+          id: `hl-w-${ev.id}`,
+          inningsNumber: num,
+          kind: 'wicket',
+          label: 'WICKET!',
+          detail: `${playerName(ev.wicket.outPlayerId)} — ${ev.wicket.type.replace(/_/g, ' ')} (Inn ${num}, ${ovLabel})`,
+        });
+      }
+      if (ev.isLegal) legalCount += 1;
+    }
+  }
+
+  for (const gm of match.gullyMoments) {
+    items.push({
+      id: `hl-m-${gm.id}`,
+      inningsNumber: gm.inningsNumber,
+      kind: 'moment',
+      label: gm.tag,
+      detail: `${gm.playerId ? `${playerName(gm.playerId)} • ` : ''}${gm.note || `Inn ${gm.inningsNumber} gully moment`}`,
+    });
+  }
+
+  return items;
+}

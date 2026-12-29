@@ -13,6 +13,7 @@ import {
 import type { BallEvent, Match } from '../types';
 import { computeInningsState } from '../engine/scoringEngine';
 import {
+  computeMatchHighlights,
   computePlayerOfTheMatch,
   computeWinProbability,
   generateGullyCommentary,
@@ -636,6 +637,68 @@ export function LiveSpectatorView({
           </div>
         </div>
       )}
+
+      {/* Match Highlights / Turning Points Story Card */}
+      {(() => {
+        const highlights = computeMatchHighlights(match, playerName);
+        if (highlights.length === 0) return null;
+        const shareHighlights = () => {
+          const text = [
+            `⚡ *TEAM ELITE — MATCH HIGHLIGHTS*`,
+            `📍 ${match.groundNameSnapshot} | ${match.date}`,
+            ``,
+            ...highlights.map(
+              (h) => `${h.kind === 'six' ? '💥' : h.kind === 'wicket' ? '🎳' : '✨'} *${h.label}* ${h.detail}`
+            ),
+            ``,
+            `— Built by Sunny • Team Elite Vuyyuru`,
+          ].join('\n');
+          shareToWhatsApp(text);
+        };
+        return (
+          <div className="crystal-card rounded-2xl bg-zinc-900 border border-amber-400/30 p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5" />
+                Turning Points ({highlights.length})
+              </span>
+              <button
+                type="button"
+                onClick={shareHighlights}
+                className="text-[10px] font-bold text-emerald-400 hover:underline"
+              >
+                Share Highlights →
+              </button>
+            </div>
+            <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
+              {highlights.map((h) => (
+                <div
+                  key={h.id}
+                  className="flex items-start gap-2 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs"
+                >
+                  <span className="shrink-0 mt-0.5">
+                    {h.kind === 'six' ? '💥' : h.kind === 'wicket' ? '🎳' : '✨'}
+                  </span>
+                  <div className="min-w-0">
+                    <span
+                      className={`font-black mr-1.5 ${
+                        h.kind === 'six'
+                          ? 'text-emerald-400'
+                          : h.kind === 'wicket'
+                          ? 'text-red-400'
+                          : 'text-amber-300'
+                      }`}
+                    >
+                      {h.label}
+                    </span>
+                    <span className="text-zinc-300">{h.detail}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Fall of Wickets */}
       {inn.fallOfWickets.length > 0 && (

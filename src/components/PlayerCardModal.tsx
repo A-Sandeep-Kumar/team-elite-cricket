@@ -10,6 +10,7 @@ import {
 import type { Match, Player } from '../types';
 import { computeCareerStats } from '../engine/scoringEngine';
 import {
+  computeAttendanceStats,
   computeGullyFunCounts,
   computePlayerMilestones,
   computePlayerStreak,
@@ -44,6 +45,7 @@ export function PlayerCardModal({
   const streak = computePlayerStreak(player.id, matches);
   const milestones = computePlayerMilestones(player.id, matches);
   const funCounts = computeGullyFunCounts(matches, player.id);
+  const attendance = computeAttendanceStats(player.id, matches);
 
   const batScore = clamp(45 + stats.runs * 0.9 + stats.fours * 2 + stats.sixes * 4 + (stats.strikeRate > 120 ? 10 : 0));
   const bowlScore = clamp(42 + stats.wickets * 10 + (stats.legalBallsBowled > 0 && stats.economy < 7 ? 12 : 0));
@@ -275,30 +277,47 @@ export function PlayerCardModal({
             ))}
           </div>
 
-          {/* Form Chips */}
-          {streak.recentForm.length > 0 && (
-            <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-white/10" style={{ backgroundColor: 'rgba(255,255,255,0.04)' }}>
-              <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
-                Recent Form {streak.isOnFire ? '🔥' : ''}
-              </span>
-              <div className="flex items-center gap-1">
-                {streak.recentForm.map((f, i) => (
-                  <span
-                    key={i}
-                    className={`w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center ${
-                      f === 'W'
-                        ? 'bg-emerald-500/25 text-emerald-300'
-                        : f === 'L'
-                        ? 'bg-red-500/25 text-red-300'
-                        : f === 'C'
-                        ? 'bg-amber-400/25 text-amber-300'
-                        : 'bg-white/10 text-zinc-300'
-                    }`}
-                  >
-                    {f}
+          {/* Form & Attendance Strip */}
+          {(streak.recentForm.length > 0 || attendance.totalMatches > 0) && (
+            <div className="space-y-2">
+              {attendance.totalMatches > 0 && (
+                <div
+                  className="flex items-center justify-between px-3 py-2 rounded-xl border border-white/10"
+                  style={{ backgroundColor: 'rgba(255,255,255,0.04)' }}
+                >
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                    Attendance {attendance.currentStreak >= 2 ? `🔥 ${attendance.currentStreak} in a row!` : ''}
                   </span>
-                ))}
-              </div>
+                  <span className="text-[11px] font-black tabular-nums" style={{ color: '#fde047' }}>
+                    {attendance.attended}/{attendance.totalMatches} ({attendance.attendancePct}%)
+                  </span>
+                </div>
+              )}
+              {streak.recentForm.length > 0 && (
+                <div className="flex items-center justify-between px-3 py-2 rounded-xl border border-white/10" style={{ backgroundColor: 'rgba(255,255,255,0.04)' }}>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400">
+                    Recent Form {streak.isOnFire ? '🔥' : ''}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {streak.recentForm.map((f, i) => (
+                      <span
+                        key={i}
+                        className={`w-5 h-5 rounded-md text-[10px] font-black flex items-center justify-center ${
+                          f === 'W'
+                            ? 'bg-emerald-500/25 text-emerald-300'
+                            : f === 'L'
+                            ? 'bg-red-500/25 text-red-300'
+                            : f === 'C'
+                            ? 'bg-amber-400/25 text-amber-300'
+                            : 'bg-white/10 text-zinc-300'
+                        }`}
+                      >
+                        {f}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
