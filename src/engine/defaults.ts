@@ -70,6 +70,8 @@ export const BUILT_IN_RULES: CustomRule[] = [
 ];
 
 export const GULLY_MOMENT_PRESETS = [
+  'Dropped catch',
+  'Lost ball',
   'Ball lost in bushes',
   'Aunty caught it',
   'Broken window alert',

@@ -34,6 +34,7 @@ interface LiveSpectatorViewProps {
   onBack?: () => void;
   onSwitchToScore?: () => void;
   onReact?: (emoji: string) => void;
+  onPredict?: (voterKey: string, voterName: string, pick: 'A' | 'B') => void;
   isPublicMode?: boolean;
 }
 
@@ -56,6 +57,7 @@ export function LiveSpectatorView({
   onBack,
   onSwitchToScore,
   onReact,
+  onPredict,
   isPublicMode,
 }: LiveSpectatorViewProps) {
   const [selectedInnings, setSelectedInnings] = useState<1 | 2>(match.currentInningsNumber);
@@ -63,6 +65,9 @@ export function LiveSpectatorView({
   const [floating, setFloating] = useState<Array<{ id: number; emoji: string }>>([]);
   const [posterBusy, setPosterBusy] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const [fanName, setFanName] = useState(
+    () => localStorage.getItem('team_elite_fan_name') || ''
+  );
 
   const inn = computeInningsState(
     match,
@@ -333,6 +338,94 @@ export function LiveSpectatorView({
       {/* Momentum Worm Graph */}
       <WormChart match={match} />
 
+      {/* Live Fan Prediction Poll */}
+      {(() => {
+        const preds = Object.values(match.predictions || {});
+        const aVotes = preds.filter((p) => p.pick === 'A').length;
+        const bVotes = preds.filter((p) => p.pick === 'B').length;
+        const total = aVotes + bVotes;
+        const aPct = total > 0 ? Math.round((aVotes / total) * 100) : 50;
+        const bPct = 100 - aPct;
+        const winnerSide =
+          match.result?.winnerSide === 'A' || match.result?.winnerSide === 'B'
+            ? match.result.winnerSide
+            : null;
+        const oracleNames = winnerSide
+          ? preds.filter((p) => p.pick === winnerSide).map((p) => p.name)
+          : [];
+
+        const submitPick = (pick: 'A' | 'B') => {
+          if (!onPredict) return;
+          const clean = fanName.trim() || 'Fan';
+          localStorage.setItem('team_elite_fan_name', clean);
+          const key = clean.toLowerCase().replace(/[^a-z0-9]/g, '_') || `fan_${Date.now()}`;
+          onPredict(key, clean, pick);
+        };
+
+        return (
+          <div className="crystal-card rounded-2xl bg-zinc-900 border border-zinc-800 p-4 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-amber-400">
+                🔮 Fan Prediction Game
+              </span>
+              <span className="text-[10px] font-bold text-zinc-400">
+                {total} {total === 1 ? 'vote' : 'votes'}
+              </span>
+            </div>
+
+            {!match.result && onPredict && (
+              <div className="space-y-2">
+                <input
+                  value={fanName}
+                  onChange={(e) => setFanName(e.target.value)}
+                  placeholder="Your name (optional)"
+                  className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => submitPick('A')}
+                    className="py-2 px-2 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-black truncate active:scale-95 transition"
+                  >
+                    Pick {match.teamA.name}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => submitPick('B')}
+                    className="py-2 px-2 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-300 text-xs font-black truncate active:scale-95 transition"
+                  >
+                    Pick {match.teamB.name}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {total > 0 && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold">
+                  <span className="text-sky-400">
+                    {match.teamA.name}: {aPct}% ({aVotes})
+                  </span>
+                  <span className="text-rose-400">
+                    {match.teamB.name}: {bPct}% ({bVotes})
+                  </span>
+                </div>
+                <div className="h-2 rounded-full bg-zinc-950 overflow-hidden flex">
+                  <div className="h-full bg-sky-400 transition-all" style={{ width: `${aPct}%` }} />
+                  <div className="h-full bg-rose-400 transition-all" style={{ width: `${bPct}%` }} />
+                </div>
+              </div>
+            )}
+
+            {oracleNames.length > 0 && (
+              <p className="text-[11px] font-bold text-emerald-400">
+                🏆 Top Predictors: {oracleNames.join(', ')}
+              </p>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Match Wagon Wheel (if shot directions recorded) */}
       <WagonWheel matches={[match]} title="Match Wagon Wheel" />
 
@@ -584,6 +677,31 @@ export function LiveSpectatorView({
           </div>
         </div>
       )}
+
+      {/* Live TV Broadcast Marquee Ticker */}
+      {(() => {
+        const lastFow = liveInn.fallOfWickets[liveInn.fallOfWickets.length - 1];
+        const drops = match.gullyMoments.filter((g) => g.tag === 'Dropped catch').length;
+        const lost = match.gullyMoments.filter(
+          (g) => g.tag === 'Lost ball' || g.tag === 'Ball lost in bushes'
+        ).length;
+        const parts = [
+          `TEAM ELITE LIVE • ${match.groundNameSnapshot.toUpperCase()}`,
+          `${sideName(liveInn.battingSide)} ${liveInn.runs}/${liveInn.wickets} (${liveInn.oversText}/${match.oversLimit})`,
+          `P'SHIP: ${liveInn.partnershipRuns} (${liveInn.partnershipBalls}b)`,
+          lastFow ? `LAST WKT: ${playerName(lastFow.outPlayerId)} @ ${lastFow.runs}/${lastFow.wicketNumber}` : 'NO WICKETS YET',
+          `RULES: ${match.rules.ruleSnapshots.map((r) => r.shortTag).join(', ') || 'Gully Classic'}`,
+          `DROPS: ${drops} • LOST BALLS: ${lost}`,
+          match.result ? `FINAL: ${match.result.summary}` : 'WATCH LIVE • BUILT BY SUNNY',
+        ].join('   •   ');
+        return (
+          <div className="overflow-hidden rounded-xl bg-amber-400/15 border border-amber-400/35 py-2">
+            <div className="broadcast-ticker text-[10px] font-black uppercase tracking-wider text-amber-400 px-3">
+              {parts}
+            </div>
+          </div>
+        );
+      })()}
 
       {showQr && (
         <QrShareModal

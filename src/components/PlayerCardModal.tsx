@@ -9,7 +9,11 @@ import {
 } from 'lucide-react';
 import type { Match, Player } from '../types';
 import { computeCareerStats } from '../engine/scoringEngine';
-import { computePlayerStreak } from '../engine/analytics';
+import {
+  computeGullyFunCounts,
+  computePlayerMilestones,
+  computePlayerStreak,
+} from '../engine/analytics';
 import { shareToWhatsApp } from '../utils/share';
 import { downloadPlayerCardPng } from '../utils/playerCardPoster';
 import { EditPlayerModal } from './EditPlayerModal';
@@ -38,6 +42,8 @@ export function PlayerCardModal({
   const [editing, setEditing] = useState(false);
   const stats = computeCareerStats(player.id, matches);
   const streak = computePlayerStreak(player.id, matches);
+  const milestones = computePlayerMilestones(player.id, matches);
+  const funCounts = computeGullyFunCounts(matches, player.id);
 
   const batScore = clamp(45 + stats.runs * 0.9 + stats.fours * 2 + stats.sixes * 4 + (stats.strikeRate > 120 ? 10 : 0));
   const bowlScore = clamp(42 + stats.wickets * 10 + (stats.legalBallsBowled > 0 && stats.economy < 7 ? 12 : 0));
@@ -307,6 +313,58 @@ export function PlayerCardModal({
               </span>
             ))}
           </div>
+
+          {/* Fun Gully Counts (Count Only, No Fines) */}
+          {(funCounts.droppedCatches > 0 || stats.ducks > 0 || funCounts.lostBalls > 0) && (
+            <div className="grid grid-cols-3 gap-1.5 text-center">
+              <div className="rounded-xl py-2 px-1 border border-white/10" style={{ backgroundColor: 'rgba(255,255,255,0.04)' }}>
+                <div className="text-sm font-black tabular-nums" style={{ color: '#fda4af' }}>
+                  {funCounts.droppedCatches}
+                </div>
+                <div className="text-[8px] font-bold uppercase text-zinc-400">Drops</div>
+              </div>
+              <div className="rounded-xl py-2 px-1 border border-white/10" style={{ backgroundColor: 'rgba(255,255,255,0.04)' }}>
+                <div className="text-sm font-black tabular-nums" style={{ color: '#fde047' }}>
+                  {stats.ducks}
+                </div>
+                <div className="text-[8px] font-bold uppercase text-zinc-400">Ducks</div>
+              </div>
+              <div className="rounded-xl py-2 px-1 border border-white/10" style={{ backgroundColor: 'rgba(255,255,255,0.04)' }}>
+                <div className="text-sm font-black tabular-nums" style={{ color: '#38bdf8' }}>
+                  {funCounts.lostBalls}
+                </div>
+                <div className="text-[8px] font-bold uppercase text-zinc-400">Lost Balls</div>
+              </div>
+            </div>
+          )}
+
+          {/* Career Milestones Timeline */}
+          {milestones.length > 0 && (
+            <div
+              className="rounded-2xl border border-amber-400/20 p-3 space-y-2"
+              style={{ backgroundColor: 'rgba(0,0,0,0.35)' }}
+            >
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-400 block">
+                Career Milestones
+              </span>
+              <div className="space-y-1.5">
+                {milestones.map((ms) => (
+                  <div key={ms.id} className="flex items-center justify-between gap-2 text-[11px]">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="shrink-0">{ms.emoji}</span>
+                      <div className="min-w-0">
+                        <div className="font-bold text-white truncate">{ms.title}</div>
+                        <div className="text-[9px] text-zinc-400 truncate">{ms.detail}</div>
+                      </div>
+                    </div>
+                    <span className="text-[9px] text-zinc-500 shrink-0 tabular-nums">
+                      {ms.date}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Wagon Wheel & Bowling Radar */}
           <WagonWheel matches={matches} playerId={player.id} title="Shot Wagon Wheel" />

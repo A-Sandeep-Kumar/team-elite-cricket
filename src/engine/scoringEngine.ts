@@ -314,7 +314,7 @@ export function computeInningsState(
     needsNewBatter = false;
   }
 
-  if (meta.currentBowlerId && needsNewBowler) {
+  if (meta.currentBowlerId) {
     ensureBowler(meta.currentBowlerId);
     currentBowlerId = meta.currentBowlerId;
     needsNewBowler = false;

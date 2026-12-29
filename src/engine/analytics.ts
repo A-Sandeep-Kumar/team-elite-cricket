@@ -618,3 +618,165 @@ export function computeHallOfFame(
   }
   return out;
 }
+
+export interface CareerMilestone {
+  id: string;
+  emoji: string;
+  title: string;
+  detail: string;
+  date: string;
+}
+
+export function computePlayerMilestones(
+  playerId: string,
+  matches: Match[]
+): CareerMilestone[] {
+  const ordered = [...matches].sort((a, b) => a.date.localeCompare(b.date));
+  const out: CareerMilestone[] = [];
+  let sawFirstRun = false;
+  let sawFirstSix = false;
+  let sawFirstWicket = false;
+  let sawFirstWin = false;
+  let sawTenPlus = false;
+  let sawTwentyFive = false;
+  let sawFifty = false;
+  let matchesCount = 0;
+
+  for (const m of ordered) {
+    const isCommon = m.commonPlayerId === playerId;
+    const onA = m.teamA.playerIds.includes(playerId);
+    const onB = m.teamB.playerIds.includes(playerId);
+    if (!isCommon && !onA && !onB) continue;
+
+    matchesCount += 1;
+    if (matchesCount === 1) {
+      out.push({
+        id: `debut-${m.id}`,
+        emoji: '🌟',
+        title: 'Team Elite Debut',
+        detail: `Played at ${m.groundNameSnapshot}`,
+        date: m.date,
+      });
+    }
+    if (matchesCount === 5) {
+      out.push({
+        id: `m5-${m.id}`,
+        emoji: '🏅',
+        title: '5 Matches Milestone',
+        detail: 'Regular Team Elite warrior',
+        date: m.date,
+      });
+    }
+    if (matchesCount === 10) {
+      out.push({
+        id: `m10-${m.id}`,
+        emoji: '👑',
+        title: '10 Matches Legend',
+        detail: 'Club veteran status unlocked',
+        date: m.date,
+      });
+    }
+
+    if (
+      !sawFirstWin &&
+      m.result &&
+      ((onA && m.result.winnerSide === 'A') || (onB && m.result.winnerSide === 'B'))
+    ) {
+      sawFirstWin = true;
+      out.push({
+        id: `win-${m.id}`,
+        emoji: '🏆',
+        title: 'First Victory',
+        detail: m.result.summary,
+        date: m.date,
+      });
+    }
+
+    const nums: Array<1 | 2> = m.innings[1] ? [1, 2] : [1];
+    for (const num of nums) {
+      const inn = computeInningsState(m, num);
+      const b = inn.batters[playerId];
+      if (b) {
+        if (!sawFirstRun && b.runs > 0) {
+          sawFirstRun = true;
+          out.push({
+            id: `run-${m.id}`,
+            emoji: '🏏',
+            title: 'First Run Scored',
+            detail: `At ${m.groundNameSnapshot}`,
+            date: m.date,
+          });
+        }
+        if (!sawFirstSix && b.sixes > 0) {
+          sawFirstSix = true;
+          out.push({
+            id: `six-${m.id}`,
+            emoji: '💥',
+            title: 'First Six Smashed',
+            detail: `Sent it flying at ${m.groundNameSnapshot}`,
+            date: m.date,
+          });
+        }
+        if (!sawTenPlus && b.runs >= 10) {
+          sawTenPlus = true;
+          out.push({
+            id: `10-${m.id}`,
+            emoji: '⚡',
+            title: 'First 10+ Knock',
+            detail: `${b.runs} (${b.balls}b) at ${m.groundNameSnapshot}`,
+            date: m.date,
+          });
+        }
+        if (!sawTwentyFive && b.runs >= 25) {
+          sawTwentyFive = true;
+          out.push({
+            id: `25-${m.id}`,
+            emoji: '🔥',
+            title: 'First 25+ Score',
+            detail: `${b.runs} (${b.balls}b) at ${m.groundNameSnapshot}`,
+            date: m.date,
+          });
+        }
+        if (!sawFifty && b.runs >= 50) {
+          sawFifty = true;
+          out.push({
+            id: `50-${m.id}`,
+            emoji: '💯',
+            title: 'Half-Century Club!',
+            detail: `${b.runs} (${b.balls}b) at ${m.groundNameSnapshot}`,
+            date: m.date,
+          });
+        }
+      }
+      const bw = inn.bowlers[playerId];
+      if (bw && !sawFirstWicket && bw.wickets > 0) {
+        sawFirstWicket = true;
+        out.push({
+          id: `wkt-${m.id}`,
+          emoji: '🎳',
+          title: 'First Wicket Taken',
+          detail: `${bw.wickets}/${bw.runsConceded} at ${m.groundNameSnapshot}`,
+          date: m.date,
+        });
+      }
+    }
+  }
+
+  return out.reverse().slice(0, 6);
+}
+
+export function computeGullyFunCounts(
+  matches: Match[],
+  playerId?: string
+): { droppedCatches: number; lostBalls: number } {
+  let droppedCatches = 0;
+  let lostBalls = 0;
+  for (const m of matches) {
+    for (const gm of m.gullyMoments) {
+      if (playerId && gm.playerId !== playerId) continue;
+      if (gm.tag === 'Dropped catch') droppedCatches += 1;
+      if (gm.tag === 'Ball lost in bushes' || gm.tag === 'Lost ball') lostBalls += 1;
+    }
+  }
+  return { droppedCatches, lostBalls };
+}

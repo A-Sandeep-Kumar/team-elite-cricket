@@ -547,4 +547,43 @@ describe('Team Elite Gully Scoring Engine', () => {
     expect(state.batters['p2']).toBeUndefined();
     expect(state.nonStrikerId).toBe('sunny'); // After 1 run, sunny rotated to non-striker
   });
+
+  it('supports mid-over bowler change (Bowler A bowls 3 balls, Bowler B finishes remaining 3)', () => {
+    let m = makeBaseMatch({ oversLimit: 2 });
+    // Bowler p3 bowls 3 legal balls (0.3)
+    for (let i = 0; i < 3; i++) {
+      m = appendBallEvent(m, {
+        strikerId: 'sunny',
+        nonStrikerId: 'p2',
+        bowlerId: 'p3',
+        batRuns: 1,
+        extraType: 'none',
+        extraRuns: 0,
+        isLegal: true,
+      });
+    }
+    expect(computeInningsState(m, 1).oversText).toBe('0.3');
+
+    // Mid-over change to p4 (WK) to finish remaining 3 balls
+    m.innings[0]!.currentBowlerId = 'p4';
+    expect(computeInningsState(m, 1).currentBowlerId).toBe('p4');
+
+    for (let i = 0; i < 3; i++) {
+      m = appendBallEvent(m, {
+        strikerId: i % 2 === 0 ? 'p2' : 'sunny',
+        nonStrikerId: i % 2 === 0 ? 'sunny' : 'p2',
+        bowlerId: 'p4',
+        batRuns: 0,
+        extraType: 'none',
+        extraRuns: 0,
+        isLegal: true,
+      });
+    }
+
+    const done = computeInningsState(m, 1);
+    expect(done.oversText).toBe('1.0');
+    expect(done.bowlers['p3'].oversText).toBe('0.3');
+    expect(done.bowlers['p4'].oversText).toBe('0.3');
+    expect(done.needsNewBowler).toBe(true);
+  });
 });

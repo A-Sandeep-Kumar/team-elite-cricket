@@ -490,6 +490,27 @@ export function App() {
     });
   };
 
+  const handlePredictMatch = (
+    matchId: string,
+    voterKey: string,
+    voterName: string,
+    pick: 'A' | 'B'
+  ) => {
+    mutateDb((prev) => {
+      const nextMatches = prev.matches.map((m) => {
+        if (m.id !== matchId) return m;
+        const predictions = {
+          ...(m.predictions || {}),
+          [voterKey]: { pick, name: voterName },
+        };
+        const updated = { ...m, predictions, updatedAt: new Date().toISOString() };
+        syncMatchIfNeeded(updated, prev.players);
+        return updated;
+      });
+      return { ...prev, matches: nextMatches };
+    });
+  };
+
   const handleAddAnnouncement = (ann: Announcement) => {
     mutateDb((prev) => ({
       ...prev,
@@ -620,6 +641,9 @@ export function App() {
               onBack={() => setActiveTab('home')}
               onSwitchToScore={() => requireScorerUnlock(() => setLiveMode('score'))}
               onReact={(emoji) => handleReactMatch(liveMatch.id, emoji)}
+              onPredict={(key, name, pick) =>
+                handlePredictMatch(liveMatch.id, key, name, pick)
+              }
             />
           )
         )}

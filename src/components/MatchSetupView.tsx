@@ -503,6 +503,48 @@ export function MatchSetupView({
             </div>
           </div>
 
+          {/* Live Team Balance Fairness Meter */}
+          {(teamAIds.length > 0 || teamBIds.length > 0) && (() => {
+            const powerOf = (ids: string[]) =>
+              ids.reduce(
+                (sum, id) => sum + 50 + computeCareerStats(id, db.matches).mvpPoints,
+                0
+              );
+            const pA = powerOf(teamAIds);
+            const pB = powerOf(teamBIds);
+            const total = Math.max(1, pA + pB);
+            const pctA = Math.round((pA / total) * 100);
+            const pctB = 100 - pctA;
+            const diff = Math.abs(pctA - pctB);
+            const label =
+              diff <= 10
+                ? 'Balanced Matchup ✓'
+                : pctA > pctB
+                ? `${teamAName} favored`
+                : `${teamBName} favored`;
+            return (
+              <div className="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-black uppercase">
+                  <span className="text-sky-400">{pctA}% Power</span>
+                  <span className={diff <= 10 ? 'text-emerald-400' : 'text-amber-400'}>
+                    {label}
+                  </span>
+                  <span className="text-rose-400">{pctB}% Power</span>
+                </div>
+                <div className="h-2 rounded-full bg-zinc-950 overflow-hidden flex border border-zinc-800">
+                  <div
+                    className="h-full bg-sky-400 transition-all duration-300"
+                    style={{ width: `${pctA}%` }}
+                  />
+                  <div
+                    className="h-full bg-rose-400 transition-all duration-300"
+                    style={{ width: `${pctB}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Player Assignment List */}
           <div className="rounded-2xl bg-zinc-900 border border-zinc-800 divide-y divide-zinc-800/80">
             {db.players.length === 0 ? (

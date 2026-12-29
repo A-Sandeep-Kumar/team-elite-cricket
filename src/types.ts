@@ -166,10 +166,13 @@ export interface Match {
     id: string;
     inningsNumber: 1 | 2;
     tag: string;
+    playerId?: string;
     note?: string;
     timestamp: string;
   }>;
   reactions?: Record<string, number>;
+  /** Live fan predictions: key = voterName or clientId */
+  predictions?: Record<string, { pick: 'A' | 'B'; name: string }>;
   createdAt: string;
   updatedAt: string;
 }

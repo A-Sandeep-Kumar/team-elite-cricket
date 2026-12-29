@@ -116,8 +116,10 @@ export function LiveScorerView({
 
   const [showMomentModal, setShowMomentModal] = useState(false);
   const [momentNote, setMomentNote] = useState('');
+  const [momentPlayerId, setMomentPlayerId] = useState('');
 
   const [showWKModal, setShowWKModal] = useState(false);
+  const [showMidOverBowlerModal, setShowMidOverBowlerModal] = useState(false);
 
   const availableNextBatters = battingRoster.filter(
     (id) =>
@@ -338,6 +340,7 @@ export function LiveScorerView({
           id: generateId('gm'),
           inningsNumber: match.currentInningsNumber,
           tag,
+          playerId: momentPlayerId || undefined,
           note: momentNote.trim() || undefined,
           timestamp: new Date().toISOString(),
         },
@@ -345,6 +348,7 @@ export function LiveScorerView({
       updatedAt: new Date().toISOString(),
     });
     setMomentNote('');
+    setMomentPlayerId('');
     setShowMomentModal(false);
   };
 
@@ -780,18 +784,27 @@ export function LiveScorerView({
             </button>
           </div>
 
-          <div className="flex items-center justify-between text-xs px-1 pt-0.5">
+          <div className="flex items-center justify-between text-xs px-1 pt-0.5 gap-2">
             <span className="text-zinc-300 font-semibold truncate">
               🎳 {state.currentBowlerId ? playerName(state.currentBowlerId) : 'Pick Bowler'}
               {state.currentBowlerId && innMeta.wicketKeeperId === state.currentBowlerId
                 ? ' (WK)'
                 : ''}
             </span>
-            {bowlerStats && (
-              <span className="font-bold text-amber-400 tabular-nums shrink-0">
-                {bowlerStats.wickets}-{bowlerStats.runsConceded} ({bowlerStats.oversText})
-              </span>
-            )}
+            <div className="flex items-center gap-2 shrink-0">
+              {bowlerStats && (
+                <span className="font-bold text-amber-400 tabular-nums">
+                  {bowlerStats.wickets}-{bowlerStats.runsConceded} ({bowlerStats.oversText})
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowMidOverBowlerModal(true)}
+                className="px-2 py-0.5 rounded-lg bg-zinc-950 border border-zinc-700 text-[10px] font-bold text-sky-400 hover:border-sky-400"
+              >
+                Change
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -1280,20 +1293,81 @@ export function LiveScorerView({
         </div>
       )}
 
+      {/* MID-OVER BOWLER CHANGE MODAL */}
+      {showMidOverBowlerModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center p-0 sm:p-4">
+          <div className="w-full max-w-lg rounded-t-3xl bg-zinc-950 border border-sky-400/40 p-5 space-y-3 safe-bottom">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-black text-sky-400">
+                Change Bowler Mid-Over ({state.oversText})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowMidOverBowlerModal(false)}
+                className="text-zinc-400"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <p className="text-xs text-zinc-400">
+              Let another bowler finish the remaining balls of this over! Each bowler gets exact credit for the balls they bowled.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {availableBowlers.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => {
+                    updateCurrentInningsMeta({ currentBowlerId: id });
+                    setShowMidOverBowlerModal(false);
+                  }}
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border ${
+                    state.currentBowlerId === id
+                      ? 'bg-sky-400 text-zinc-950 border-sky-400'
+                      : 'bg-zinc-900 text-white border-zinc-800 hover:border-sky-400'
+                  }`}
+                >
+                  {playerName(id)}
+                  {innMeta.wicketKeeperId === id ? ' (WK)' : ''}
+                  {match.commonPlayerId === id ? ' (C)' : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* GULLY MOMENT MODAL */}
       {showMomentModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center p-0 sm:p-4">
           <div className="w-full max-w-lg rounded-t-3xl bg-zinc-950 border border-zinc-800 p-5 space-y-3 safe-bottom">
             <div className="flex items-center justify-between">
-              <h3 className="text-base font-black text-amber-400">Log Gully Moment</h3>
+              <h3 className="text-base font-black text-amber-400">Log Gully Moment / Count</h3>
               <button type="button" onClick={() => setShowMomentModal(false)} className="text-zinc-400">
                 <X className="w-5 h-5" />
               </button>
             </div>
+            <div>
+              <label className="text-[10px] font-bold uppercase text-zinc-400">
+                Player (optional — for Dropped Catch / Lost Ball count)
+              </label>
+              <select
+                value={momentPlayerId}
+                onChange={(e) => setMomentPlayerId(e.target.value)}
+                className="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-white"
+              >
+                <option value="">None / Team moment</option>
+                {allPlayers.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </div>
             <input
               value={momentNote}
               onChange={(e) => setMomentNote(e.target.value)}
-              placeholder="Optional note (e.g. Sunny hit it past the gate!)"
+              placeholder="Optional note (e.g. Straight past the gate!)"
               className="w-full rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs text-white"
             />
             <div className="flex flex-wrap gap-2">
@@ -1302,7 +1376,11 @@ export function LiveScorerView({
                   key={tag}
                   type="button"
                   onClick={() => handleAddGullyMoment(tag)}
-                  className="px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold text-white hover:border-amber-400"
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold ${
+                    tag === 'Dropped catch' || tag === 'Lost ball'
+                      ? 'bg-rose-500/15 border-rose-400/40 text-rose-300'
+                      : 'bg-zinc-900 border-zinc-700 text-white hover:border-amber-400'
+                  }`}
                 >
                   {tag}
                 </button>

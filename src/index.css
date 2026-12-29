@@ -293,6 +293,21 @@ html.theme-light .text-orange-400 {
   animation: bar-fill 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+@keyframes marquee-scroll {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+.broadcast-ticker {
+  display: inline-block;
+  white-space: nowrap;
+  animation: marquee-scroll 18s linear infinite;
+}
+
 /* Subtle royal heritage glow in dark mode */
 .royal-card {
   position: relative;
