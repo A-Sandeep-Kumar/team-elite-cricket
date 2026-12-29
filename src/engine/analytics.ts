@@ -877,3 +877,89 @@ export function computeMatchHighlights(
 
   return items;
 }
+
+export interface ClubTimelineEvent {
+  id: string;
+  emoji: string;
+  title: string;
+  detail: string;
+  date: string;
+}
+
+export function computeClubTimeline(matches: Match[]): ClubTimelineEvent[] {
+  const ordered = [...matches].sort(
+    (a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt)
+  );
+  const events: ClubTimelineEvent[] = [];
+  const matchMarks = new Set([1, 5, 10, 25, 50, 100]);
+  const runMarks = [100, 250, 500, 1000, 2500];
+  const sixMarks = [10, 25, 50, 100];
+  const wktMarks = [10, 25, 50, 100];
+
+  let totalRuns = 0;
+  let totalSixes = 0;
+  let totalWkts = 0;
+  const hitRuns = new Set<number>();
+  const hitSixes = new Set<number>();
+  const hitWkts = new Set<number>();
+
+  ordered.forEach((m, idx) => {
+    const mNum = idx + 1;
+    if (matchMarks.has(mNum)) {
+      events.push({
+        id: `club-m-${mNum}`,
+        emoji: mNum === 1 ? '🌟' : '🏆',
+        title: mNum === 1 ? 'First Match Ever!' : `${mNum}th Club Match!`,
+        detail: `${m.teamA.name} vs ${m.teamB.name} @ ${m.groundNameSnapshot}`,
+        date: m.date,
+      });
+    }
+
+    const nums: Array<1 | 2> = m.innings[1] ? [1, 2] : [1];
+    for (const num of nums) {
+      const inn = computeInningsState(m, num);
+      totalRuns += inn.runs;
+      totalWkts += inn.wickets;
+      for (const b of Object.values(inn.batters)) totalSixes += b.sixes;
+    }
+
+    for (const mark of runMarks) {
+      if (!hitRuns.has(mark) && totalRuns >= mark) {
+        hitRuns.add(mark);
+        events.push({
+          id: `club-r-${mark}`,
+          emoji: '🏏',
+          title: `${mark} Club Runs!`,
+          detail: `Reached at ${m.groundNameSnapshot}`,
+          date: m.date,
+        });
+      }
+    }
+    for (const mark of sixMarks) {
+      if (!hitSixes.has(mark) && totalSixes >= mark) {
+        hitSixes.add(mark);
+        events.push({
+          id: `club-6-${mark}`,
+          emoji: '💥',
+          title: `${mark} Club Sixes!`,
+          detail: `Team Elite power milestone`,
+          date: m.date,
+        });
+      }
+    }
+    for (const mark of wktMarks) {
+      if (!hitWkts.has(mark) && totalWkts >= mark) {
+        hitWkts.add(mark);
+        events.push({
+          id: `club-w-${mark}`,
+          emoji: '🎳',
+          title: `${mark} Club Wickets!`,
+          detail: `Bowling landmark reached`,
+          date: m.date,
+        });
+      }
+    }
+  });
+
+  return events.reverse();
+}

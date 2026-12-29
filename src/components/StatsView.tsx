@@ -8,6 +8,7 @@ import {
 } from '../engine/scoringEngine';
 import {
   computeCaptainRecords,
+  computeClubTimeline,
   computeHallOfFame,
   computePlayerStreak,
   computeTeamChemistry,
@@ -64,6 +65,7 @@ export function StatsView({
     () => computeHallOfFame(db.matches, playerName),
     [db.matches, db.players]
   );
+  const clubTimeline = useMemo(() => computeClubTimeline(db.matches), [db.matches]);
 
   const metricOptions: Array<{ id: LeaderboardMetric; label: string }> = [
     { id: 'mvpPoints', label: 'MVP' },
@@ -474,6 +476,35 @@ export function StatsView({
                       {rec.holder}
                     </div>
                     <div className="text-[10px] text-zinc-400 truncate">{rec.meta}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Club All-Time Milestones Timeline */}
+          {clubTimeline.length > 0 && (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5" />
+                Club Milestones Timeline
+              </h3>
+              <div className="space-y-1.5">
+                {clubTimeline.map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-2.5 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-base shrink-0">{ev.emoji}</span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-white truncate">{ev.title}</div>
+                        <div className="text-[10px] text-zinc-400 truncate">{ev.detail}</div>
+                      </div>
+                    </div>
+                    <span className="text-[10px] text-zinc-500 font-semibold shrink-0 tabular-nums">
+                      {ev.date}
+                    </span>
                   </div>
                 ))}
               </div>

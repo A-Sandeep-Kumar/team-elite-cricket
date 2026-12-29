@@ -5,6 +5,7 @@ import {
   CreditCard,
   Eye,
   EyeOff,
+  Gavel,
   Lock,
   LogIn,
   MapPin,
@@ -22,6 +23,7 @@ import { canEditOrDeletePlayer, type AuthProfile } from '../storage/firebaseAuth
 import { PlayerCardModal } from './PlayerCardModal';
 import { EditPlayerModal } from './EditPlayerModal';
 import { PinLockModal } from './PinLockModal';
+import { AuctionModal } from './AuctionModal';
 
 interface PlayersGroundsViewProps {
   db: AppDatabase;
@@ -49,6 +51,7 @@ export function PlayersGroundsView({
   const [tab, setTab] = useState<'players' | 'grounds'>('players');
   const [cardPlayer, setCardPlayer] = useState<Player | null>(null);
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
+  const [showAuction, setShowAuction] = useState(false);
   const [pinGuard, setPinGuard] = useState<{
     player: Player;
     action: 'edit' | 'delete';
@@ -135,14 +138,26 @@ export function PlayersGroundsView({
           </h1>
           <p className="text-xs text-zinc-400">Manage your players, grounds & custom rules.</p>
         </div>
-        <button
-          type="button"
-          onClick={onOpenRules}
-          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 border border-amber-400/40 text-amber-400 text-xs font-bold"
-        >
-          <Scale className="w-3.5 h-3.5" />
-          Rules
-        </button>
+        <div className="flex items-center gap-1.5">
+          {db.players.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => setShowAuction(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-400 text-xs font-black"
+            >
+              <Gavel className="w-3.5 h-3.5" />
+              Auction
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onOpenRules}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 border border-amber-400/40 text-amber-400 text-xs font-bold"
+          >
+            <Scale className="w-3.5 h-3.5" />
+            Rules
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-zinc-900 border border-zinc-800">
@@ -434,6 +449,14 @@ export function PlayersGroundsView({
             });
           }}
           onClose={() => setEditingPlayer(null)}
+        />
+      )}
+
+      {showAuction && (
+        <AuctionModal
+          players={db.players}
+          matches={db.matches}
+          onClose={() => setShowAuction(false)}
         />
       )}
 
