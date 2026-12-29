@@ -477,6 +477,41 @@ export function App() {
     setActiveTab('live');
   };
 
+  const handleStartSuperOver = (tiedMatch: Match) => {
+    const now = new Date().toISOString();
+    const superOver: Match = {
+      id: generateId('so'),
+      title: `Super Over — ${tiedMatch.teamA.name} vs ${tiedMatch.teamB.name}`,
+      date: now.slice(0, 10),
+      groundId: tiedMatch.groundId,
+      groundNameSnapshot: tiedMatch.groundNameSnapshot,
+      oversLimit: 1,
+      teamA: { ...tiedMatch.teamA },
+      teamB: { ...tiedMatch.teamB },
+      commonPlayerId: tiedMatch.commonPlayerId,
+      commonBatAfterWickets: tiedMatch.commonBatAfterWickets,
+      tossWinnerSide: tiedMatch.tossWinnerSide,
+      tossDecision: tiedMatch.tossDecision,
+      rules: { ...tiedMatch.rules },
+      innings: [
+        {
+          inningsNumber: 1,
+          battingSide: tiedMatch.innings[0]?.bowlingSide || 'B',
+          bowlingSide: tiedMatch.innings[0]?.battingSide || 'A',
+          events: [],
+        },
+      ],
+      currentInningsNumber: 1,
+      status: 'live',
+      lateArrivals: [],
+      gullyMoments: [],
+      createdAt: now,
+      updatedAt: now,
+    };
+    handleCreateMatch(superOver);
+    notifyEvent('⚡ SUPER OVER!', '1 Over per side — pick your openers & bowler!');
+  };
+
   const handleReactMatch = (matchId: string, emoji: string) => {
     mutateDb((prev) => {
       const nextMatches = prev.matches.map((m) => {
@@ -631,6 +666,7 @@ export function App() {
               allPlayers={db.players}
               onUpdateMatch={handleUpdateMatch}
               onAddNewPlayer={handleAddPlayer}
+              onStartSuperOver={handleStartSuperOver}
               onBack={() => setActiveTab('home')}
               onViewSpectator={() => setLiveMode('spectate')}
             />

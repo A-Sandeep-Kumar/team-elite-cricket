@@ -38,6 +38,7 @@ interface LiveScorerViewProps {
   allPlayers: Player[];
   onUpdateMatch: (match: Match) => void;
   onAddNewPlayer: (player: Player) => void;
+  onStartSuperOver?: (tiedMatch: Match) => void;
   onBack: () => void;
   onViewSpectator: () => void;
 }
@@ -71,6 +72,7 @@ export function LiveScorerView({
   allPlayers,
   onUpdateMatch,
   onAddNewPlayer,
+  onStartSuperOver,
   onBack,
   onViewSpectator,
 }: LiveScorerViewProps) {
@@ -548,6 +550,15 @@ export function LiveScorerView({
           <h2 className="text-2xl font-black text-white">
             {match.result?.summary || 'Result Saved'}
           </h2>
+          {match.result?.winnerSide === 'tie' && onStartSuperOver && (
+            <button
+              type="button"
+              onClick={() => onStartSuperOver(match)}
+              className="w-full py-3.5 rounded-2xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-400 text-zinc-950 font-black text-sm shadow-lg shadow-amber-500/25 active:scale-[0.98] transition"
+            >
+              ⚡ Start 1-Over Super Over!
+            </button>
+          )}
           <div className="grid grid-cols-3 gap-2 pt-1">
             <button
               type="button"
