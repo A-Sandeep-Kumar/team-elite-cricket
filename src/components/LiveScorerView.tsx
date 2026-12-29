@@ -29,7 +29,7 @@ import {
   undoLastBall,
 } from '../engine/scoringEngine';
 import { GULLY_MOMENT_PRESETS, generateId } from '../engine/defaults';
-import { formatMatchShareText, shareToWhatsApp } from '../utils/share';
+import { buildLiveMatchUrl, formatMatchShareText, shareToWhatsApp } from '../utils/share';
 import { downloadMatchPosterPng } from '../utils/poster';
 import { ConfettiBurst, triggerHaptic } from './CelebrationEffects';
 
@@ -530,6 +530,35 @@ export function LiveScorerView({
             className="w-full py-3.5 rounded-2xl bg-amber-400 text-zinc-950 font-black text-sm active:scale-[0.98] transition"
           >
             Start 2nd Innings →
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const topBat = [...Object.values(state.batters)].sort((a, b) => b.runs - a.runs)[0];
+              const topBowl = [...Object.values(state.bowlers)].sort(
+                (a, b) => b.wickets - a.wickets || a.runsConceded - b.runsConceded
+              )[0];
+              const lines = [
+                `⏸️ *TEAM ELITE — INNINGS BREAK*`,
+                `📍 ${match.groundNameSnapshot}`,
+                ``,
+                `*${sideName(innMeta.battingSide)}:* ${state.runs}/${state.wickets} (${state.oversText}/${match.oversLimit} ov)`,
+                ...(topBat && topBat.runs > 0
+                  ? [`🏏 Top Batter: *${playerName(topBat.playerId)}* ${topBat.runs}(${topBat.balls})`]
+                  : []),
+                ...(topBowl && (topBowl.wickets > 0 || topBowl.legalBalls > 0)
+                  ? [`🎳 Top Bowler: *${playerName(topBowl.playerId)}* ${topBowl.wickets}/${topBowl.runsConceded} (${topBowl.oversText})`]
+                  : []),
+                ``,
+                `🎯 *${sideName(innMeta.bowlingSide)} need ${state.runs + 1} runs in ${match.oversLimit} overs!*`,
+                `Watch chase live: ${buildLiveMatchUrl(match.id)}`,
+              ];
+              shareToWhatsApp(lines.join('\n'));
+            }}
+            className="w-full py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 text-xs font-black flex items-center justify-center gap-1.5"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            Share Innings Summary (WhatsApp)
           </button>
           <button
             type="button"
