@@ -14,6 +14,7 @@ import {
   computeGullyFunCounts,
   computePlayerMilestones,
   computePlayerStreak,
+  computeSmartImpact,
 } from '../engine/analytics';
 import { shareToWhatsApp } from '../utils/share';
 import { downloadPlayerCardPng } from '../utils/playerCardPoster';
@@ -46,6 +47,7 @@ export function PlayerCardModal({
   const milestones = computePlayerMilestones(player.id, matches);
   const funCounts = computeGullyFunCounts(matches, player.id);
   const attendance = computeAttendanceStats(player.id, matches);
+  const smartImpact = computeSmartImpact(player.id, matches);
 
   const batScore = clamp(45 + stats.runs * 0.9 + stats.fours * 2 + stats.sixes * 4 + (stats.strikeRate > 120 ? 10 : 0));
   const bowlScore = clamp(42 + stats.wickets * 10 + (stats.legalBallsBowled > 0 && stats.economy < 7 ? 12 : 0));
@@ -231,7 +233,7 @@ export function PlayerCardModal({
               { label: 'M', val: stats.matchesPlayed },
               { label: 'RUNS', val: stats.runs },
               { label: 'WKTS', val: stats.wickets },
-              { label: 'MVP', val: stats.mvpPoints },
+              { label: 'IMPACT', val: smartImpact },
             ].map((item) => (
               <div
                 key={item.label}

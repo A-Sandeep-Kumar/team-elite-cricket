@@ -686,6 +686,7 @@ export function App() {
             <LiveScorerView
               match={liveMatch}
               allPlayers={db.players}
+              allMatches={db.matches}
               onUpdateMatch={handleUpdateMatch}
               onAddNewPlayer={handleAddPlayer}
               onStartSuperOver={handleStartSuperOver}

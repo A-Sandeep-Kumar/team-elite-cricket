@@ -963,3 +963,138 @@ export function computeClubTimeline(matches: Match[]): ClubTimelineEvent[] {
 
   return events.reverse();
 }
+
+export interface GroundBiasInsight {
+  groundId: string;
+  completedMatches: number;
+  chasingWins: number;
+  defendingWins: number;
+  chasingWinPct: number;
+  avgFirstInningsScore: number;
+}
+
+export function computeGroundBias(groundId: string, matches: Match[]): GroundBiasInsight {
+  const gMatches = matches.filter((m) => m.groundId === groundId && m.status === 'completed' && m.result);
+  if (gMatches.length === 0) {
+    return {
+      groundId,
+      completedMatches: 0,
+      chasingWins: 0,
+      defendingWins: 0,
+      chasingWinPct: 0,
+      avgFirstInningsScore: 0,
+    };
+  }
+  let chasingWins = 0;
+  let defendingWins = 0;
+  let totalInn1 = 0;
+
+  for (const m of gMatches) {
+    const inn1 = computeInningsState(m, 1);
+    totalInn1 += inn1.runs;
+    const defendingSide = inn1.battingSide;
+    if (m.result?.winnerSide === defendingSide) defendingWins += 1;
+    else if (m.result?.winnerSide === 'A' || m.result?.winnerSide === 'B') chasingWins += 1;
+  }
+
+  const decided = chasingWins + defendingWins;
+  return {
+    groundId,
+    completedMatches: gMatches.length,
+    chasingWins,
+    defendingWins,
+    chasingWinPct: decided > 0 ? Math.round((chasingWins / decided) * 100) : 0,
+    avgFirstInningsScore: Math.round(totalInn1 / gMatches.length),
+  };
+}
+
+export function computeSmartImpact(playerId: string, matches: Match[]): number {
+  let total = 0;
+  let count = 0;
+
+  for (const m of matches) {
+    const isCommon = m.commonPlayerId === playerId;
+    const onA = m.teamA.playerIds.includes(playerId);
+    const onB = m.teamB.playerIds.includes(playerId);
+    if (!isCommon && !onA && !onB) continue;
+    count += 1;
+
+    const isCloseFinish = (() => {
+      if (!m.result || !m.innings[1]) return false;
+      const i1 = computeInningsState(m, 1);
+      const i2 = computeInningsState(m, 2);
+      return Math.abs(i1.runs - i2.runs) <= 10 || m.result.winnerSide === 'tie';
+    })();
+    const pressureMult = isCloseFinish ? 1.35 : 1;
+
+    const nums: Array<1 | 2> = m.innings[1] ? [1, 2] : [1];
+    for (const num of nums) {
+      const inn = computeInningsState(m, num);
+      const b = inn.batters[playerId];
+      if (b) {
+        const chaseBonus = num === 2 ? 1.15 : 1;
+        total += (b.runs * 1.2 + b.fours * 1 + b.sixes * 2.2) * chaseBonus * pressureMult;
+      }
+      const bw = inn.bowlers[playerId];
+      if (bw) {
+        total += (bw.wickets * 22 + bw.dots * 1.2 - bw.runsConceded * 0.15) * pressureMult;
+      }
+    }
+  }
+
+  return count > 0 ? Math.round(total / count) : 0;
+}
+
+export interface WinProbPoint {
+  over: number;
+  teamAPct: number;
+}
+
+export function computeWinProbCurve(match: Match): WinProbPoint[] {
+  const pts: WinProbPoint[] = [{ over: 0, teamAPct: 50 }];
+  const inn1Meta = match.innings[0];
+  if (!inn1Meta) return pts;
+
+  const bpo = match.rules.ballsPerOver || 6;
+  const par = match.oversLimit * 9.5;
+  const inn1State = computeInningsState(match, 1);
+
+  let cumRuns = 0;
+  let cumWkts = 0;
+  for (const ov of inn1State.overs) {
+    cumRuns += ov.runs;
+    cumWkts += ov.wickets;
+    const progress = Math.max(0.2, (ov.overNumber * bpo) / Math.max(1, match.oversLimit * bpo));
+    const projected = cumRuns / progress;
+    const batPct = Math.max(8, Math.min(92, Math.round(50 + (projected - par) * 1.15 - cumWkts * 5.5)));
+    const teamAPct = inn1State.battingSide === 'A' ? batPct : 100 - batPct;
+    pts.push({ over: ov.overNumber, teamAPct });
+  }
+
+  if (match.innings[1]) {
+    const inn2State = computeInningsState(match, 2);
+    const target = inn1State.runs + 1;
+    let c2Runs = 0;
+    let c2Wkts = 0;
+    const baseOver = inn1State.overs.length;
+    for (const ov of inn2State.overs) {
+      c2Runs += ov.runs;
+      c2Wkts += ov.wickets;
+      const needed = Math.max(0, target - c2Runs);
+      const ballsLeft = Math.max(0, match.oversLimit * bpo - ov.overNumber * bpo);
+      const wktsLeft = Math.max(0, inn2State.maxWickets - c2Wkts);
+      let chasePct = 50;
+      if (needed <= 0) chasePct = 100;
+      else if (ballsLeft <= 0 || wktsLeft <= 0) chasePct = 0;
+      else {
+        const rrr = (needed / ballsLeft) * bpo;
+        const baseNeed = target / Math.max(1, match.oversLimit);
+        chasePct = Math.max(6, Math.min(94, Math.round(52 + (baseNeed - rrr) * 6.5 + (wktsLeft - 2) * 5)));
+      }
+      const teamAPct = inn2State.battingSide === 'A' ? chasePct : 100 - chasePct;
+      pts.push({ over: baseOver + ov.overNumber, teamAPct });
+    }
+  }
+
+  return pts;
+}

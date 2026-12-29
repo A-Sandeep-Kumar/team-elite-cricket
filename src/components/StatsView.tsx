@@ -9,6 +9,7 @@ import {
 import {
   computeCaptainRecords,
   computeClubTimeline,
+  computeGroundBias,
   computeHallOfFame,
   computePlayerStreak,
   computeTeamChemistry,
@@ -545,6 +546,20 @@ export function StatsView({
                     </span>
                   </div>
                   {g.notes && <p className="text-xs text-zinc-400">{g.notes}</p>}
+                  {(() => {
+                    const bias = computeGroundBias(g.id, db.matches);
+                    if (bias.completedMatches === 0) return null;
+                    return (
+                      <div className="flex flex-wrap gap-2 pt-1 text-[11px] font-semibold">
+                        <span className="px-2 py-0.5 rounded-lg bg-sky-500/15 border border-sky-400/30 text-sky-300">
+                          Chasing wins {bias.chasingWinPct}%
+                        </span>
+                        <span className="px-2 py-0.5 rounded-lg bg-amber-400/15 border border-amber-400/30 text-amber-300">
+                          Avg 1st Inn: {bias.avgFirstInningsScore}
+                        </span>
+                      </div>
+                    );
+                  })()}
                   {topScorer && topScorer.runs > 0 && (
                     <p className="text-xs text-emerald-400 font-semibold pt-1">
                       👑 King of Ground: {topScorer.name} ({topScorer.runs} runs)

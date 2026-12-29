@@ -28,6 +28,7 @@ import {
 import { downloadMatchPosterPng } from '../utils/poster';
 import { WormChart } from './WormChart';
 import { ManhattanChart } from './ManhattanChart';
+import { WinProbChart } from './WinProbChart';
 import { WagonWheel } from './WagonWheel';
 import { QrShareModal } from './QrShareModal';
 
@@ -367,8 +368,35 @@ export function LiveSpectatorView({
         </div>
       </div>
 
+      {/* Projected Score Band (Innings 1) */}
+      {liveInn.inningsNumber === 1 && !liveInn.isInningsComplete && liveInn.legalBalls > 0 && (() => {
+        const remOv = liveInn.ballsRemaining / (liveInn.ballsPerOver || 6);
+        const atCur = Math.round(liveInn.runs + liveInn.crr * remOv);
+        const atPlus2 = Math.round(liveInn.runs + (liveInn.crr + 2) * remOv);
+        const atPlus4 = Math.round(liveInn.runs + (liveInn.crr + 4) * remOv);
+        return (
+          <div className="crystal-card rounded-2xl bg-zinc-900 border border-zinc-800 px-4 py-3 grid grid-cols-3 gap-2 text-center">
+            <div>
+              <div className="text-[9px] font-bold uppercase text-zinc-400">Curr ({liveInn.crr})</div>
+              <div className="text-lg font-black text-white tabular-nums">{atCur}</div>
+            </div>
+            <div>
+              <div className="text-[9px] font-bold uppercase text-amber-400">+2 RPO</div>
+              <div className="text-lg font-black text-amber-400 tabular-nums">{atPlus2}</div>
+            </div>
+            <div>
+              <div className="text-[9px] font-bold uppercase text-emerald-400">+4 RPO</div>
+              <div className="text-lg font-black text-emerald-400 tabular-nums">{atPlus4}</div>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Momentum Worm Graph */}
       <WormChart match={match} />
+
+      {/* WinViz Probability Curve Over Time */}
+      <WinProbChart match={match} />
 
       {/* Manhattan Graph (Runs per Over) */}
       <ManhattanChart match={match} />

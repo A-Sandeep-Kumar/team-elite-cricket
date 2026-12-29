@@ -23,6 +23,7 @@ import {
   addLatePlayerToMatch,
   adjustMatchOvers,
   appendBallEvent,
+  computeHeadToHead,
   computeInningsState,
   getSideRoster,
   replacePlayerInInnings,
@@ -36,6 +37,7 @@ import { ConfettiBurst, triggerHaptic } from './CelebrationEffects';
 interface LiveScorerViewProps {
   match: Match;
   allPlayers: Player[];
+  allMatches?: Match[];
   onUpdateMatch: (match: Match) => void;
   onAddNewPlayer: (player: Player) => void;
   onStartSuperOver?: (tiedMatch: Match) => void;
@@ -70,6 +72,7 @@ function ballBadge(ev: BallEvent): { text: string; cls: string } {
 export function LiveScorerView({
   match,
   allPlayers,
+  allMatches = [],
   onUpdateMatch,
   onAddNewPlayer,
   onStartSuperOver,
@@ -873,6 +876,39 @@ export function LiveScorerView({
               </button>
             </div>
           </div>
+          {/* Live Pre-Ball Matchup Card (CricViz Style) */}
+          {effectiveStrikerId && state.currentBowlerId && (() => {
+            const pool = allMatches.length > 0 ? allMatches : [match];
+            const h2h = computeHeadToHead(pool).find(
+              (r) => r.batterId === effectiveStrikerId && r.bowlerId === state.currentBowlerId
+            );
+            if (!h2h || h2h.balls === 0) return null;
+            return (
+              <div className="flex items-center justify-between rounded-xl bg-amber-400/10 border border-amber-400/25 px-2.5 py-1 text-[10px]">
+                <span className="font-bold text-amber-300 truncate">
+                  ⚔️ {playerName(effectiveStrikerId)} vs {playerName(state.currentBowlerId)}
+                </span>
+                <span className="font-black text-white tabular-nums shrink-0 ml-2">
+                  {h2h.runs} ({h2h.balls}b) • <span className="text-red-400">{h2h.dismissals}W</span>
+                </span>
+              </div>
+            );
+          })()}
+
+          {/* Live Projected Score (Innings 1) */}
+          {state.inningsNumber === 1 && !state.isInningsComplete && state.legalBalls > 0 && (() => {
+            const remOv = state.ballsRemaining / (state.ballsPerOver || 6);
+            const atCur = Math.round(state.runs + state.crr * remOv);
+            const atPlus2 = Math.round(state.runs + (state.crr + 2) * remOv);
+            return (
+              <div className="flex items-center justify-between text-[10px] text-zinc-400 px-1">
+                <span>Projected total</span>
+                <span className="font-bold text-amber-300 tabular-nums">
+                  {atCur} (curr) • {atPlus2} (+2 rpo)
+                </span>
+              </div>
+            );
+          })()}
         </div>
       )}
 
