@@ -465,6 +465,33 @@ export function LiveScorerView({
           </div>
         </div>
 
+        {/* Live Equation / Target Helper */}
+        {state.target !== undefined &&
+          !state.isInningsComplete &&
+          state.runsNeeded !== undefined &&
+          state.runsNeeded > 0 &&
+          state.ballsRemaining > 0 && (() => {
+            const r = state.runsNeeded;
+            const sixes = Math.floor(r / 6);
+            const remAfterSix = r - sixes * 6;
+            const fours = Math.floor(remAfterSix / 4);
+            const singles = remAfterSix - fours * 4;
+            const parts: string[] = [];
+            if (sixes > 0) parts.push(`${sixes}×6`);
+            if (fours > 0) parts.push(`${fours}×4`);
+            if (singles > 0) parts.push(`${singles}×1`);
+            return (
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 text-[11px]">
+                <span className="font-bold text-emerald-300 tabular-nums">
+                  RRR {state.rrr ?? 0}
+                </span>
+                <span className="text-zinc-300 font-semibold truncate">
+                  e.g. <strong className="text-amber-300">{parts.join(' + ')}</strong>
+                </span>
+              </div>
+            );
+          })()}
+
         {/* Recent balls strip */}
         {state.recentBalls.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pt-1">

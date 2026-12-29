@@ -233,9 +233,27 @@ export function LiveSpectatorView({
         )}
 
         {liveInn.runsNeeded !== undefined && !liveInn.isInningsComplete && (
-          <p className="text-sm font-bold text-emerald-400">
-            Need {liveInn.runsNeeded} runs from {liveInn.ballsRemaining} balls
-          </p>
+          <div className="space-y-1">
+            <p className="text-sm font-bold text-emerald-400">
+              Need {liveInn.runsNeeded} runs from {liveInn.ballsRemaining} balls
+            </p>
+            {liveInn.runsNeeded > 0 && liveInn.ballsRemaining > 0 && (() => {
+              const r = liveInn.runsNeeded;
+              const sixes = Math.floor(r / 6);
+              const remAfterSix = r - sixes * 6;
+              const fours = Math.floor(remAfterSix / 4);
+              const singles = remAfterSix - fours * 4;
+              const parts: string[] = [];
+              if (sixes > 0) parts.push(`${sixes}×6`);
+              if (fours > 0) parts.push(`${fours}×4`);
+              if (singles > 0) parts.push(`${singles}×1`);
+              return (
+                <p className="text-[11px] text-zinc-400 font-semibold">
+                  Quick equation: <strong className="text-amber-300">{parts.join(' + ')}</strong>
+                </p>
+              );
+            })()}
+          </div>
         )}
 
         {/* Recent Balls */}
