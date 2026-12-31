@@ -377,7 +377,12 @@ export function App() {
 
   const handleUpdatePlayer = (updated: Player) => {
     const existing = db.players.find((p) => p.id === updated.id);
-    if (existing?.ownerUid && !authUser?.isAdmin && authUser?.uid !== existing.ownerUid) {
+    if (
+      existing?.ownerUid &&
+      !existing.profilePin &&
+      !authUser?.isAdmin &&
+      authUser?.uid !== existing.ownerUid
+    ) {
       notifyEvent('Locked Profile', `Only ${existing.name}'s Google account or Club Admin can edit this profile.`);
       return;
     }
@@ -390,7 +395,12 @@ export function App() {
 
   const handleDeletePlayer = (id: string) => {
     const existing = db.players.find((p) => p.id === id);
-    if (existing?.ownerUid && !authUser?.isAdmin && authUser?.uid !== existing.ownerUid) {
+    if (
+      existing?.ownerUid &&
+      !existing.profilePin &&
+      !authUser?.isAdmin &&
+      authUser?.uid !== existing.ownerUid
+    ) {
       notifyEvent('Locked Profile', `Only ${existing.name}'s Google account or Club Admin can delete this profile.`);
       return;
     }

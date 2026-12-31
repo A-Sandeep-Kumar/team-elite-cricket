@@ -104,9 +104,19 @@ export function canEditOrDeletePlayer(
   // Club Admin always has full control
   if (user?.isAdmin) return { allowed: true };
 
-  // Google-verified profile owner lock (strongest protection)
+  // Verified profile owner always has full control
+  if (player.ownerUid && user && user.uid === player.ownerUid) {
+    return { allowed: true };
+  }
+
+  // If a personal 4-digit PIN is set, allow unlocking with that PIN
+  // (lets friends edit their own profile/photo even if Admin created it for them!)
+  if (player.profilePin) {
+    return { allowed: false, needsPin: true };
+  }
+
+  // Google-verified profile lock (when no personal PIN override is set)
   if (player.ownerUid) {
-    if (user && user.uid === player.ownerUid) return { allowed: true };
     if (!user) {
       return {
         allowed: false,
@@ -119,10 +129,7 @@ export function canEditOrDeletePlayer(
     };
   }
 
-  // Fallback for legacy unlinked profiles: personal PIN or creator device
-  if (player.profilePin) {
-    return { allowed: false, needsPin: true };
-  }
+  // Fallback for legacy unlinked profiles: creator device
   if (
     action === 'delete' &&
     player.createdByClientId &&
