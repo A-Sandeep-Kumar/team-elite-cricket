@@ -164,6 +164,10 @@ export function LiveScorerView({
       setOpenerError('Please manually select the Opening Bowler.');
       return;
     }
+    if (openWK && openWK === openBowler) {
+      setOpenerError('Same player cannot be both Bowler and Wicket-Keeper at the same time.');
+      return;
+    }
     setOpenerError('');
     updateCurrentInningsMeta({
       openingStrikerId: openStriker,
@@ -178,7 +182,11 @@ export function LiveScorerView({
   };
 
   const handleSelectNewBowler = (bowlerId: string) => {
-    updateCurrentInningsMeta({ currentBowlerId: bowlerId });
+    const patch: Partial<typeof innMeta> = { currentBowlerId: bowlerId };
+    if (innMeta.wicketKeeperId === bowlerId) {
+      patch.wicketKeeperId = undefined;
+    }
+    updateCurrentInningsMeta(patch);
   };
 
   const handleSwapStrike = () => {
@@ -686,7 +694,13 @@ export function LiveScorerView({
               </label>
               <select
                 value={openBowler}
-                onChange={(e) => setOpenBowler(e.target.value)}
+                onChange={(e) => {
+                  const nextBowler = e.target.value;
+                  setOpenBowler(nextBowler);
+                  if (nextBowler && nextBowler === openWK) {
+                    setOpenWK('');
+                  }
+                }}
                 className="w-full mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm text-white"
               >
                 <option value="">Choose Bowler</option>
@@ -710,11 +724,13 @@ export function LiveScorerView({
                 className="w-full mt-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3 py-2.5 text-sm text-white"
               >
                 <option value="">None / Rotating</option>
-                {bowlingRoster.map((id) => (
-                  <option key={id} value={id}>
-                    {playerName(id)}
-                  </option>
-                ))}
+                {bowlingRoster
+                  .filter((id) => id !== openBowler)
+                  .map((id) => (
+                    <option key={id} value={id}>
+                      {playerName(id)}
+                    </option>
+                  ))}
               </select>
             </div>
           </div>
@@ -780,7 +796,7 @@ export function LiveScorerView({
               Over Complete! Pick Next Bowler
             </h3>
             <p className="text-[11px] text-zinc-400">
-              Wicket-keeper & Common player can bowl anytime.
+              Wicket-keeper & Common player can bowl — if the WK bowls, WK clears automatically so you can assign a new keeper.
             </p>
             <div className="flex flex-wrap gap-2">
               {availableBowlers.map((id) => {
@@ -1373,26 +1389,48 @@ export function LiveScorerView({
               </button>
             </div>
             <p className="text-xs text-zinc-400">
-              Note: WK can still bowl any over!
+              The active bowler cannot be Wicket-Keeper at the same time.
             </p>
             <div className="flex flex-wrap gap-2">
-              {bowlingRoster.map((id) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    updateCurrentInningsMeta({ wicketKeeperId: id });
-                    setShowWKModal(false);
-                  }}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${
-                    innMeta.wicketKeeperId === id
-                      ? 'bg-amber-400 text-zinc-950 border-amber-400'
-                      : 'bg-zinc-900 text-white border-zinc-800'
-                  }`}
-                >
-                  {playerName(id)}
-                </button>
-              ))}
+              <button
+                type="button"
+                onClick={() => {
+                  updateCurrentInningsMeta({ wicketKeeperId: undefined });
+                  setShowWKModal(false);
+                }}
+                className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${
+                  !innMeta.wicketKeeperId
+                    ? 'bg-amber-400 text-zinc-950 border-amber-400'
+                    : 'bg-zinc-900 text-zinc-300 border-zinc-800'
+                }`}
+              >
+                None / Rotating
+              </button>
+              {bowlingRoster.map((id) => {
+                const isActiveBowler = state.currentBowlerId === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    disabled={isActiveBowler}
+                    onClick={() => {
+                      if (isActiveBowler) return;
+                      updateCurrentInningsMeta({ wicketKeeperId: id });
+                      setShowWKModal(false);
+                    }}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold border ${
+                      isActiveBowler
+                        ? 'bg-zinc-900/50 text-zinc-500 border-zinc-800 cursor-not-allowed opacity-60'
+                        : innMeta.wicketKeeperId === id
+                          ? 'bg-amber-400 text-zinc-950 border-amber-400'
+                          : 'bg-zinc-900 text-white border-zinc-800'
+                    }`}
+                  >
+                    {playerName(id)}
+                    {isActiveBowler ? ' (Bowling)' : ''}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -1423,7 +1461,11 @@ export function LiveScorerView({
                   key={id}
                   type="button"
                   onClick={() => {
-                    updateCurrentInningsMeta({ currentBowlerId: id });
+                    const patch: Partial<typeof innMeta> = { currentBowlerId: id };
+                    if (innMeta.wicketKeeperId === id) {
+                      patch.wicketKeeperId = undefined;
+                    }
+                    updateCurrentInningsMeta(patch);
                     setShowMidOverBowlerModal(false);
                   }}
                   className={`px-3.5 py-2.5 rounded-xl text-xs font-bold border ${
