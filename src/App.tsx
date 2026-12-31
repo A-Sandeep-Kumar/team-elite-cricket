@@ -514,12 +514,28 @@ export function App() {
   };
 
   const requireScorerUnlock = (action: () => void) => {
-    if (!db.scorerPin || scorerUnlocked) {
+    if (authUser?.isAdmin || !db.scorerPin || scorerUnlocked) {
       action();
       return;
     }
     setPendingPinAction(() => action);
     setShowPinModal(true);
+  };
+
+  /** Guard all New Match entry points: spectators must sign in (and enter Scorer PIN if enabled) */
+  const openNewMatch = (preselected?: string[]) => {
+    if (!authUser) {
+      notifyEvent(
+        'Sign In Required',
+        'Spectators can watch live freely — sign in with Google in Settings to start a match.'
+      );
+      setShowSettings(true);
+      return;
+    }
+    requireScorerUnlock(() => {
+      if (preselected) setPreselectedPlayerIds(preselected);
+      setActiveTab('new_match');
+    });
   };
 
   const handleOpenMatch = (matchId: string, mode: 'score' | 'spectate') => {
@@ -693,8 +709,12 @@ export function App() {
             onUpdatePlayer={handleUpdatePlayer}
             onToggleTheme={toggleTheme}
             onNavigate={(tab) => {
+              if (tab === 'new_match') {
+                openNewMatch();
+                return;
+              }
               if (tab === 'live') {
-                setLiveMode('score');
+                setLiveMode(db.scorerPin && !scorerUnlocked && !authUser?.isAdmin ? 'spectate' : 'score');
               }
               if (tab === 'stats') {
                 setStatsInitialTab('leaders');
@@ -714,7 +734,7 @@ export function App() {
             playerName={playerName}
             onOpenMatch={handleOpenMatch}
             onDeleteMatch={handleDeleteMatch}
-            onNewMatch={() => setActiveTab('new_match')}
+            onNewMatch={() => openNewMatch()}
           />
         )}
 
@@ -768,7 +788,7 @@ export function App() {
             <p className="text-xs text-zinc-400">Start a new match to begin live scoring!</p>
             <button
               type="button"
-              onClick={() => setActiveTab('new_match')}
+              onClick={() => openNewMatch()}
               className="px-6 py-3 rounded-2xl bg-amber-400 text-zinc-950 font-black text-sm"
             >
               Start New Match
@@ -818,10 +838,7 @@ export function App() {
             onAddAnnouncement={handleAddAnnouncement}
             onUpdateAnnouncement={handleUpdateAnnouncement}
             onDeleteAnnouncement={handleDeleteAnnouncement}
-            onStartMatchWithPlayers={(ids) => {
-              setPreselectedPlayerIds(ids);
-              setActiveTab('new_match');
-            }}
+            onStartMatchWithPlayers={(ids) => openNewMatch(ids)}
           />
         )}
       </main>
@@ -830,9 +847,13 @@ export function App() {
         activeTab={activeTab}
         hasLiveMatch={hasOngoingMatch}
         onSelect={(tab) => {
+          if (tab === 'new_match') {
+            openNewMatch();
+            return;
+          }
           if (tab === 'live') {
             setViewingMatchId(null);
-            setLiveMode(db.scorerPin && !scorerUnlocked ? 'spectate' : 'score');
+            setLiveMode(db.scorerPin && !scorerUnlocked && !authUser?.isAdmin ? 'spectate' : 'score');
           }
           setActiveTab(tab);
         }}
