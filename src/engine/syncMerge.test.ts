@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { mergeDatabasesById } from './syncMerge';
 import { createInitialDatabase } from './defaults';
+import { stripUndefined } from '../storage/firebaseSync';
 import type { Match, Player } from '../types';
 
 function makePlayer(id: string, name: string): Player {
@@ -103,5 +104,35 @@ describe('Race-Condition-Proof Cloud Sync Merge', () => {
 
     const merged = mergeDatabasesById(local, remote);
     expect(merged.players.map((p) => p.id)).toEqual(['p1']);
+  });
+
+  it('stripUndefined removes every nested undefined so Firestore never rejects writes', () => {
+    const raw = {
+      id: 'm1',
+      result: undefined,
+      innings: [
+        {
+          inningsNumber: 1,
+          pendingNewBatterId: undefined,
+          currentBowlerId: undefined,
+          events: [
+            {
+              id: 'b1',
+              batRuns: 4,
+              shotZone: undefined,
+              wicket: { type: 'bowled', outPlayerId: 'p1', fielderId: undefined },
+            },
+          ],
+        },
+      ],
+    };
+
+    const cleaned = stripUndefined(raw);
+    expect('result' in cleaned).toBe(false);
+    expect('pendingNewBatterId' in cleaned.innings[0]).toBe(false);
+    expect('currentBowlerId' in cleaned.innings[0]).toBe(false);
+    expect('shotZone' in cleaned.innings[0].events[0]).toBe(false);
+    expect('fielderId' in cleaned.innings[0].events[0].wicket).toBe(false);
+    expect(cleaned.innings[0].events[0].batRuns).toBe(4);
   });
 });

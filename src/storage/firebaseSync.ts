@@ -15,6 +15,26 @@ import { mergeDatabasesById } from '../engine/syncMerge';
 
 const CLUB_DOC_PATH = 'team_elite_vuyyuru';
 
+/**
+ * Recursively strips all `undefined` properties (which Firestore rejects with
+ * "Unsupported field value: undefined", silently breaking live sync!).
+ */
+export function stripUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefined(item)) as unknown as T;
+  }
+  if (value !== null && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefined(v);
+      }
+    }
+    return out as T;
+  }
+  return value;
+}
+
 let cachedApp: FirebaseApp | null = null;
 let cachedDb: Firestore | null = null;
 let cachedKey = '';
@@ -53,17 +73,19 @@ export async function pushLiveMatchSnapshot(
   if (!db) return { synced: false };
 
   try {
+    const cleanMatch = stripUndefined(match);
+    const cleanNames = stripUndefined(playerNames);
     await setDoc(
       doc(db, 'live_matches', match.id),
       {
-        match,
-        playerNames,
+        match: cleanMatch,
+        playerNames: cleanNames,
         updatedAt: new Date().toISOString(),
-      },
-      { merge: true }
+      }
     );
     return { synced: true };
   } catch (err) {
+    console.error('pushLiveMatchSnapshot failed:', err);
     return {
       synced: false,
       error: err instanceof Error ? err.message : 'Sync failed (offline)',
@@ -148,17 +170,21 @@ export async function pushClubDatabase(
         finalDb = mergeDatabasesById(clubDb, remoteNormalized);
       }
 
-      tx.set(ref, {
-        ...finalDb,
-        originClientId,
-        updatedAt: new Date().toISOString(),
-      });
+      tx.set(
+        ref,
+        stripUndefined({
+          ...finalDb,
+          originClientId,
+          updatedAt: new Date().toISOString(),
+        })
+      );
 
       return finalDb;
     });
 
     return { synced: true, merged: mergedResult };
   } catch (err) {
+    console.error('pushClubDatabase failed:', err);
     return {
       synced: false,
       error: err instanceof Error ? err.message : 'Cloud sync failed (offline)',

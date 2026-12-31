@@ -188,11 +188,13 @@ export function App() {
         } else if (!navigator.onLine) {
           setSyncState('offline');
         } else {
-          // Stay "Cloud Live" if online (e.g. transient permission/retry)
-          setSyncState('synced');
+          setSyncState('offline');
+          if (res.error) {
+            console.error('Cloud sync error:', res.error);
+          }
         }
       });
-    }, 350);
+    }, 300);
 
     return () => {
       if (pushTimerRef.current) window.clearTimeout(pushTimerRef.current);
@@ -270,22 +272,59 @@ export function App() {
     };
   }, [syncConfigured]);
 
-  // Subscribe to public live match if opened via ?live=<matchId> or ?overlay=<matchId>
+  // Seed public view from local DB if present, without tearing down the live Firestore listener
   useEffect(() => {
     if (!watchedMatchId) return;
     const localMatch = db.matches.find((m) => m.id === watchedMatchId);
-    if (localMatch) {
-      const names: Record<string, string> = {};
-      for (const p of db.players) names[p.id] = p.name;
-      setPublicSnapshot({ match: localMatch, playerNames: names });
-    }
-    const unsub = subscribeLiveMatch(watchedMatchId, (data) => {
-      setPublicSnapshot({ match: data.match, playerNames: data.playerNames });
+    if (!localMatch) return;
+    const names: Record<string, string> = {};
+    for (const p of db.players) names[p.id] = p.name;
+    setPublicSnapshot((prev) => {
+      if (!prev) return { match: localMatch, playerNames: names };
+      const prevBalls =
+        (prev.match.innings[0]?.events.length || 0) +
+        (prev.match.innings[1]?.events.length || 0);
+      const localBalls =
+        (localMatch.innings[0]?.events.length || 0) +
+        (localMatch.innings[1]?.events.length || 0);
+      if (localMatch.updatedAt > prev.match.updatedAt || localBalls > prevBalls) {
+        return { match: localMatch, playerNames: { ...prev.playerNames, ...names } };
+      }
+      return prev;
     });
+  }, [watchedMatchId, db.matches, db.players]);
+
+  // Persistent real-time listener for ?live=<matchId> or ?overlay=<matchId>
+  useEffect(() => {
+    if (!watchedMatchId) return;
+    const unsub = subscribeLiveMatch(
+      watchedMatchId,
+      (data) => {
+        setPublicSnapshot((prev) => {
+          if (!prev) return { match: data.match, playerNames: data.playerNames };
+          const prevBalls =
+            (prev.match.innings[0]?.events.length || 0) +
+            (prev.match.innings[1]?.events.length || 0);
+          const nextBalls =
+            (data.match.innings[0]?.events.length || 0) +
+            (data.match.innings[1]?.events.length || 0);
+          if (data.match.updatedAt >= prev.match.updatedAt || nextBalls >= prevBalls) {
+            return {
+              match: data.match,
+              playerNames: { ...prev.playerNames, ...data.playerNames },
+            };
+          }
+          return prev;
+        });
+      },
+      (err) => {
+        console.error('subscribeLiveMatch error:', err);
+      }
+    );
     return () => {
       unsub?.();
     };
-  }, [watchedMatchId, db.matches, db.players]);
+  }, [watchedMatchId]);
 
   const playerName = (id: string) =>
     db.players.find((p) => p.id === id)?.name || 'Player';
@@ -314,7 +353,11 @@ export function App() {
     if (!isLiveSyncConfigured()) return;
     const names: Record<string, string> = {};
     for (const p of playersList) names[p.id] = p.name;
-    void pushLiveMatchSnapshot(match, names);
+    void pushLiveMatchSnapshot(match, names).then((res) => {
+      if (!res.synced && res.error) {
+        console.error('Live match broadcast failed:', res.error);
+      }
+    });
   };
 
   // Ensure every local mutation stamps updatedAt so cross-phone sync orders edits cleanly
