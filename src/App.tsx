@@ -381,9 +381,10 @@ export function App() {
       notifyEvent('Locked Profile', `Only ${existing.name}'s Google account or Club Admin can edit this profile.`);
       return;
     }
+    const stamped: Player = { ...updated, updatedAt: new Date().toISOString() };
     mutateDb((prev) => ({
       ...prev,
-      players: prev.players.map((p) => (p.id === updated.id ? updated : p)),
+      players: prev.players.map((p) => (p.id === stamped.id ? stamped : p)),
     }));
   };
 

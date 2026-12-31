@@ -66,6 +66,7 @@ export function EditPlayerModal({ player, onSave, onClose }: EditPlayerModalProp
       role,
       photoUrl,
       profilePin: nextHashedPin,
+      updatedAt: new Date().toISOString(),
     });
     onClose();
   };

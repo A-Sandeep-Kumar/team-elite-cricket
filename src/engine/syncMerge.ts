@@ -31,7 +31,7 @@ export function mergeDatabasesById(local: AppDatabase, remote: AppDatabase): App
   const delAnns = new Set(deletedAnnouncementIds);
   const delRules = new Set(deletedRuleIds);
 
-  // Merge Players (never lose a player added on another phone!)
+  // Merge Players (never lose a player added on another phone, AND always take the newest edit/photo!)
   const playerMap = new Map<string, AppDatabase['players'][number]>();
   for (const p of [...remote.players, ...local.players]) {
     if (delPlayers.has(p.id)) continue;
@@ -39,15 +39,21 @@ export function mergeDatabasesById(local: AppDatabase, remote: AppDatabase): App
     if (!prev) {
       playerMap.set(p.id, p);
     } else {
-      // Preserve photoUrl / ownerUid / profilePin if either side has them
+      const prevTs = prev.updatedAt || prev.createdAt || '';
+      const curTs = p.updatedAt || p.createdAt || '';
+      const newer = curTs >= prevTs ? p : prev;
+      const older = curTs >= prevTs ? prev : p;
       playerMap.set(p.id, {
-        ...prev,
-        ...p,
-        photoUrl: p.photoUrl || prev.photoUrl,
-        ownerUid: p.ownerUid || prev.ownerUid,
-        profilePin: p.profilePin || prev.profilePin,
-        nickname: p.nickname || prev.nickname,
-        jerseyNumber: p.jerseyNumber ?? prev.jerseyNumber,
+        ...older,
+        ...newer,
+        // Keep photo/owner/pin from older only if newer didn't have its own update timestamp
+        photoUrl: newer.updatedAt ? newer.photoUrl : newer.photoUrl || older.photoUrl,
+        ownerUid: newer.ownerUid || older.ownerUid,
+        profilePin: newer.profilePin || older.profilePin,
+        nickname: newer.updatedAt ? newer.nickname : newer.nickname || older.nickname,
+        jerseyNumber: newer.updatedAt
+          ? newer.jerseyNumber
+          : newer.jerseyNumber ?? older.jerseyNumber,
       });
     }
   }

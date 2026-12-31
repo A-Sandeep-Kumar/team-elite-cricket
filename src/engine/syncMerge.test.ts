@@ -135,4 +135,33 @@ describe('Race-Condition-Proof Cloud Sync Merge', () => {
     expect('fielderId' in cleaned.innings[0].events[0].wicket).toBe(false);
     expect(cleaned.innings[0].events[0].batRuns).toBe(4);
   });
+
+  it('picks the newer friend profile photo and details instead of overwriting with stale local copy', () => {
+    const oldLocal: Player = {
+      id: 'p_friend',
+      name: 'Ravi',
+      role: 'bowler',
+      photoUrl: 'data:image/jpeg;base64,OLD',
+      createdAt: '2026-12-28T10:00:00.000Z',
+      updatedAt: '2026-12-28T10:00:00.000Z',
+    };
+    const newRemote: Player = {
+      id: 'p_friend',
+      name: 'Ravi Express',
+      jerseyNumber: 93,
+      role: 'bowler',
+      photoUrl: 'data:image/jpeg;base64,NEW_PIC',
+      createdAt: '2026-12-28T10:00:00.000Z',
+      updatedAt: '2026-12-29T12:00:00.000Z',
+    };
+
+    const local = { ...createInitialDatabase(), players: [oldLocal] };
+    const remote = { ...createInitialDatabase(), players: [newRemote] };
+    const merged = mergeDatabasesById(local, remote);
+
+    expect(merged.players).toHaveLength(1);
+    expect(merged.players[0].photoUrl).toBe('data:image/jpeg;base64,NEW_PIC');
+    expect(merged.players[0].name).toBe('Ravi Express');
+    expect(merged.players[0].jerseyNumber).toBe(93);
+  });
 });

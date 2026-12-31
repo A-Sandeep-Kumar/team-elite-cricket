@@ -14,6 +14,7 @@ export interface Player {
   /** Device client ID that originally created this player */
   createdByClientId?: string;
   createdAt: string;
+  updatedAt?: string;
   isGuest?: boolean;
 }
 
