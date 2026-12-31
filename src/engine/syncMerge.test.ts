@@ -134,6 +134,9 @@ describe('Race-Condition-Proof Cloud Sync Merge', () => {
     expect('shotZone' in cleaned.innings[0].events[0]).toBe(false);
     expect('fielderId' in cleaned.innings[0].events[0].wicket).toBe(false);
     expect(cleaned.innings[0].events[0].batRuns).toBe(4);
+    // Also verify trailing undefined elements inside arrays are filtered out!
+    const strippedArr = stripUndefined([cleaned.innings[0], undefined]);
+    expect(strippedArr).toHaveLength(1);
   });
 
   it('picks the newer friend profile photo and details instead of overwriting with stale local copy', () => {

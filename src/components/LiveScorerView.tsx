@@ -140,7 +140,9 @@ export function LiveScorerView({
     const nextInn = { ...innMeta, ...patch };
     const nextInnings: typeof match.innings =
       match.currentInningsNumber === 1
-        ? [nextInn, match.innings[1]]
+        ? match.innings[1]
+          ? [nextInn, match.innings[1]]
+          : [nextInn]
         : [match.innings[0], nextInn];
     onUpdateMatch({
       ...match,

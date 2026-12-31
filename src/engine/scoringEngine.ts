@@ -497,7 +497,9 @@ export function appendBallEvent(
 
   const nextInnings: [InningsMeta, InningsMeta?] =
     match.currentInningsNumber === 1
-      ? [updatedInn, match.innings[1]]
+      ? match.innings[1]
+        ? [updatedInn, match.innings[1]]
+        : [updatedInn]
       : [match.innings[0], updatedInn];
 
   let nextMatch: Match = {
@@ -532,7 +534,9 @@ export function undoLastBall(match: Match): Match {
 
   const nextInnings: [InningsMeta, InningsMeta?] =
     match.currentInningsNumber === 1
-      ? [updatedInn, match.innings[1]]
+      ? match.innings[1]
+        ? [updatedInn, match.innings[1]]
+        : [updatedInn]
       : [match.innings[0], updatedInn];
 
   return {
@@ -589,7 +593,9 @@ export function replacePlayerInInnings(
 
   const nextInnings: [InningsMeta, InningsMeta?] =
     match.currentInningsNumber === 1
-      ? [updatedInn, match.innings[1]]
+      ? match.innings[1]
+        ? [updatedInn, match.innings[1]]
+        : [updatedInn]
       : [match.innings[0], updatedInn];
 
   return {
